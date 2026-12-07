@@ -86,7 +86,7 @@ const ROWS=MAP.length, COLS=MAP[0].length;
 const R=0.3, EYE=1.6, SPEED=4, FIRE_GAP=0.15, DMG=34, HP=100, RESPAWN=3, WIN=20, RESET=6, WALL_H=2.5;
 const TEAM_NAME={O:'Turuncu',B:'Mavi'}, TEAM_COLOR={O:0xf08a24,B:0x3d8bfd}, TEAM_CSS={O:'#f08a24',B:'#3d8bfd'};
 const ALPHA='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const VERSION='1.8';
+const VERSION='1.9';
 
 // ---------- Görsel katman ----------
 const glc=document.getElementById('gl'), uic=document.getElementById('ui'), uctx=uic.getContext('2d');
@@ -128,7 +128,9 @@ const FIRE_R=30;
 function touchSize(t){return Math.max(t.radiusX||0,t.radiusY||0);}
 // Pointer Events: sürükleme sırasında canlı temas alanı/basınç için ikinci kaynak
 const PTR_FIRE=85;   // pointer genişliği: ~48 hafif, ~73 orta, ~97 sert basış
-let ptrOffAt=0, fireX0=0, fireY0=0;
+let lastPtrKey='', lastRecKey={};
+let ptrOffAt=0, fireX0=0, fireY0=0, aimYaw0=0, aimPitch0=0, ptrLastHard=0;
+const PTR_HOLD=0.3;   // sert basış kanıtı bu kadar süre taze sayılır (olay gelmezse ateş durur)
 let ptrId=null, ptrW=0, ptrH=0, ptrP=0, ptrMinS=0, ptrMinP=1, ptrN=0, ptrFire=false, ptrStart=0, ptrMaxS=0, ptrSeen=0;
 let fireBase=0, fireNow=0, forceMin=0, forceMax=0, fireHeldSince=0, forceUnsupported=false, notice='';
 
@@ -322,7 +324,9 @@ function roleOf(id){return id===fireId?'ATES':id===joyId?'JOY':id===aimId?'BAKIS
 function recTouch(ev,t){
   const role=roleOf(t.identifier);
   lastLive[role]={f:t.force||0,rx:t.radiusX||0,ry:t.radiusY||0};
+  const rk=Math.round(t.radiusX||0)+'/'+(t.force?1:0);
   if(!recOn||recLog.length>=5000) return;
+  if(ev==='kay'||ev==='kuvvet'){ if(lastRecKey[role+ev]===rk) return; lastRecKey[role+ev]=rk; }
   recLog.push([+(now()-recStart).toFixed(2),ev,role,+(t.force||0).toFixed(3),+(t.radiusX||0).toFixed(1),+(t.radiusY||0).toFixed(1),fireTouch?1:0]);
 }
 function recSummary(){
@@ -338,13 +342,13 @@ function recSummary(){
   out+=`ates_dokunusu: ${fireTouchHist.length}, esik_asan: ${fireTouchHist.filter(h=>h.rmax>=FIRE_R).length}, ates_tetiklenen: ${fireTouchHist.filter(h=>h.fired).length}, ates_baslama_sayisi: ${fireStarts}\n`;
   for(const h of fireTouchHist.slice(-40)) out+=`  t=${h.t} yaricap ${h.rmin}->${h.rmax} ${h.rmax>=FIRE_R?'SERT':'normal'} ates:${h.fired?'EVET':'hayir'}\n`;
   out+='\nzaman,olay,rol,kuvvet,yaricapX,yaricapY,ates\n';
-  const step=Math.max(1,Math.ceil(recLog.length/600));   // en fazla ~600 satır
+  const step=Math.max(1,Math.ceil(recLog.length/1500));   // yalnızca değişimler kaydedildiği için seyrek örnekleme gerekmez
   for(let i=0;i<recLog.length;i+=step) out+=recLog[i].join(',')+'\n';
   return out;
 }
 function updateDbg(){
   if(!recOn) return;
-  let s=`KAYIT: ${recLog.length} örnek · ateş eşiği yarıçap ≥ ${FIRE_R}\nATEŞ'e önce 3 sn normal, sonra 3 sn SERT bas.\n`;
+  let s=`KAYIT: ${recLog.length} örnek · ateş eşiği yarıçap ≥ ${FIRE_R}\nSağda sürüklerken arada sert bas, gevşet.\n`;
   for(const k of ['ATES','BAKIS','JOY']){const v=lastLive[k]; if(v) s+=`${k}: kuvvet ${v.f.toFixed(3)}  yarıçap ${v.rx.toFixed(1)}\n`;}
   const r=fireId!==null?fireNow:0, n=Math.round(Math.min(r,48)/4);
   s+=`TEMAS ${'█'.repeat(n)}${'░'.repeat(12-n)} ${r.toFixed(1)}/${FIRE_R} ${r>=FIRE_R?'SERT':'normal'}\n`;
@@ -358,7 +362,7 @@ document.getElementById('dbgCopy').addEventListener('click',async()=>{
   try{ await navigator.clipboard.writeText(txt); dbgText.textContent='Kopyalandı! Sohbete yapıştır.'; }
   catch(e){ dbgOut.focus(); dbgOut.select(); dbgText.textContent='Otomatik kopyalanamadı: alttaki metni seçip kopyala.'; }
 });
-document.getElementById('dbgClear').addEventListener('click',()=>{ recLog=[]; fireTouchHist=[]; fireStarts=0; recStart=now(); dbgOut.style.display='none'; });
+document.getElementById('dbgClear').addEventListener('click',()=>{ recLog=[]; lastRecKey={}; lastPtrKey=''; fireTouchHist=[]; fireStarts=0; recStart=now(); dbgOut.style.display='none'; });
 
 // ---------- Kontroller ----------
 addEventListener('keydown',e=>{keys[e.code]=true; if(e.code==='Space') e.preventDefault();});
@@ -379,9 +383,8 @@ function fireBtn(){return {x:W-82,y:H-82,r:52};}
 uic.addEventListener('touchstart',e=>{
   e.preventDefault(); ensureAudio();
   for(const t of e.changedTouches){
-    const fb=fireBtn();
-    if(fireId===null&&Math.hypot(t.clientX-fb.x,t.clientY-fb.y)<fb.r+12){
-      fireId=t.identifier; fireX=fireX0=t.clientX; fireY=fireY0=t.clientY;
+    if(fireId===null&&t.clientX>=W*0.45){
+      fireId=t.identifier; fireX=fireX0=t.clientX; fireY=fireY0=t.clientY; aimYaw0=myYaw; aimPitch0=myPitch;
       fireBase=fireNow=touchSize(t); forceMin=forceMax=fireBase; fireHeldSince=now(); fireTouchBegin(fireNow);
     }
     else if(joyId===null&&t.clientX<W*0.45){joyId=t.identifier; joyX0=joyX=t.clientX; joyY0=joyY=t.clientY;}
@@ -394,14 +397,14 @@ function ptrUpdate(e){
   ptrW=e.width||0; ptrH=e.height||0; ptrP=e.pressure||0; ptrSeen++;
   const sz=ptrSize(e); ptrMaxS=Math.max(ptrMaxS,sz);
   ptrMinS=ptrMinS===0?sz:Math.min(ptrMinS,sz);
-  if(sz>=PTR_FIRE){ ptrFire=true; ptrOffAt=0; }
-  else if(ptrFire){ if(!ptrOffAt) ptrOffAt=now(); if(now()-ptrOffAt>0.08){ ptrFire=false; ptrOffAt=0; } }
-  if(recOn&&recLog.length<5000) recLog.push([+(now()-recStart).toFixed(2),'ptr','ATES',+ptrP.toFixed(3),+ptrW.toFixed(1),+ptrH.toFixed(1),ptrFire?1:0]);
+  if(sz>=PTR_FIRE){ ptrFire=true; ptrLastHard=now(); ptrOffAt=0; }
+  else if(ptrFire){ ptrFire=false; }   // gevşetme kanıtı gelir gelmez ateş durur
+  const pk=ptrW.toFixed(0)+(ptrFire?'f':'n');
+  if(recOn&&recLog.length<5000&&pk!==lastPtrKey){ lastPtrKey=pk; recLog.push([+(now()-recStart).toFixed(2),'ptr','ATES',+ptrP.toFixed(3),+ptrW.toFixed(1),+ptrH.toFixed(1),ptrFire?1:0]); }
 }
 uic.addEventListener('pointerdown',e=>{
   if(e.pointerType!=='touch'||ptrId!==null) return;
-  const fb=fireBtn();
-  if(Math.hypot(e.clientX-fb.x,e.clientY-fb.y)<fb.r+12){
+  if(e.clientX>=W*0.45){
     ptrId=e.pointerId; ptrStart=now(); ptrMinS=0; ptrMinP=1; ptrMaxS=0; ptrSeen=0; ptrFire=false; ptrUpdate(e);
   }
 });
@@ -412,7 +415,8 @@ uic.addEventListener('pointercancel',ptrEnd);
 // 3D Touch'lı iPhone'larda parmak kıpırdamadan basınç değişince bu olay gelir
 uic.addEventListener('touchforcechange',e=>{
   for(const t of e.changedTouches){
-    if(t.identifier===fireId){fireNow=touchSize(t); forceMin=Math.min(forceMin,fireNow); forceMax=Math.max(forceMax,fireNow); fireTouchSize(fireNow);}
+    if(t.identifier===fireId){fireNow=touchSize(t); forceMin=Math.min(forceMin,fireNow); forceMax=Math.max(forceMax,fireNow); fireTouchSize(fireNow);
+      if(fireNow>=FIRE_R){ ptrFire=true; ptrLastHard=now(); } else ptrFire=false; }
     recTouch('kuvvet',t);
   }
 });
@@ -445,8 +449,9 @@ function endTouch(e){
 function firePressed(){
   if(fireId===null) return false;
   if(forceUnsupported) return true;              // temas alanı da yoksa basılı tutmak ateş eder
-  if(ptrId!==null&&ptrSeen>=2) return ptrFire;   // canlı pointer genişliği varsa yalnızca ona bak
-  return fireNow>=FIRE_R;                        // pointer yoksa dokunuş yarıçapına dön
+  if(ptrFire&&now()-ptrLastHard>PTR_HOLD) ptrFire=false;   // taze sert-basış kanıtı yoksa ateş durur
+  if(ptrSeen>0) return ptrFire;                  // pointer çalışıyorsa yalnızca ona bak
+  return fireNow>=FIRE_R;                        // pointer hiç gelmediyse dokunuş yarıçapına dön
 }
 uic.addEventListener('touchend',endTouch);
 uic.addEventListener('touchcancel',endTouch);
@@ -600,21 +605,20 @@ function drawUI(){
     uctx.fillStyle='rgba(255,255,255,0.3)'; uctx.fill();
   }
   if(notice){uctx.textAlign='center'; uctx.fillStyle='#f6c343'; uctx.font='13px system-ui'; uctx.fillText(notice,W/2,H*0.3);}
-  // ATEŞ düğmesi: sabit taban ve parmakla hareket eden imleç
-  const fb=fireBtn();
-  uctx.beginPath(); uctx.arc(fb.x,fb.y,fb.r,0,Math.PI*2);
-  uctx.strokeStyle='rgba(255,255,255,0.35)'; uctx.lineWidth=2; uctx.stroke();
-  uctx.fillStyle='rgba(255,255,255,0.1)'; uctx.fill();
-  let kx=fb.x, ky=fb.y;
+  // Nişan/ateş sembolü: sağ yarıda nereye dokunursan orada çıkar
   if(fireId!==null){
     const dx=fireX-fireX0, dy=fireY-fireY0, l=Math.hypot(dx,dy), k=l>AIM_R?AIM_R/l:1;
     uctx.beginPath(); uctx.arc(fireX0,fireY0,AIM_R,0,Math.PI*2);
-    uctx.strokeStyle='rgba(255,255,255,0.3)'; uctx.lineWidth=2; uctx.stroke();
-    kx=fireX0+dx*k; ky=fireY0+dy*k;
+    uctx.strokeStyle='rgba(255,255,255,0.35)'; uctx.lineWidth=2; uctx.stroke();
+    uctx.fillStyle='rgba(255,255,255,0.06)'; uctx.fill();
+    const kx=fireX0+dx*k, ky=fireY0+dy*k;
+    uctx.beginPath(); uctx.arc(kx,ky,22,0,Math.PI*2);
+    uctx.fillStyle=(fireTouch||mouseFire)?'rgba(255,90,90,0.9)':'rgba(255,255,255,0.5)'; uctx.fill();
+    uctx.fillStyle='#fff'; uctx.font='bold 10px system-ui'; uctx.textAlign='center'; uctx.fillText('ATEŞ',kx,ky+4);
+  } else {
+    uctx.fillStyle='rgba(255,255,255,0.35)'; uctx.font='12px system-ui'; uctx.textAlign='right';
+    uctx.fillText('sağ tarafa dokun: nişan · sert bas: ateş',W-14,H-16);
   }
-  uctx.beginPath(); uctx.arc(kx,ky,20,0,Math.PI*2);
-  uctx.fillStyle=(fireTouch||mouseFire)?'rgba(255,90,90,0.9)':'rgba(255,255,255,0.45)'; uctx.fill();
-  uctx.fillStyle='#fff'; uctx.font='bold 11px system-ui'; uctx.textAlign='center'; uctx.fillText('ATEŞ',fb.x,fb.y+fb.r+16);
 }
 // Yayındaki sürüm değiştiyse uyar (önbelleği atlayan istekle kontrol eder)
 async function checkUpdate(){
@@ -626,18 +630,14 @@ async function checkUpdate(){
 }
 checkUpdate();
 setInterval(checkUpdate,60000);
-// Nişan çubuğu: basılan noktadan uzaklık = dönüş hızı (sol stick gibi, uzakta tutunca dönmeye devam eder)
-const AIM_R=60, AIM_DEAD=6, YAW_RATE=3.2, PITCH_RATE=2.0;
+// Nişan: dokunulan noktadan uzaklık = bakış açısı farkı (parmak durunca bakış da durur)
+const AIM_R=120, YAW_SPAN=1.7, PITCH_SPAN=0.95;
 let lastFrameT=0;
-function aimAxis(d){
-  const a=Math.abs(d); if(a<AIM_DEAD) return 0;
-  const v=Math.min(1,(a-AIM_DEAD)/(AIM_R-AIM_DEAD));
-  return Math.sign(d)*(v*0.6+v*v*v*0.4);   // ince nişan için yumuşak başlangıç
-}
 function updateAim(dt){
   if(fireId===null) return;
-  myYaw-=aimAxis(fireX-fireX0)*YAW_RATE*dt;
-  myPitch=clamp(myPitch-aimAxis(fireY-fireY0)*PITCH_RATE*dt,-1.3,1.3);
+  const nx=clamp((fireX-fireX0)/AIM_R,-1,1), ny=clamp((fireY-fireY0)/AIM_R,-1,1);
+  myYaw=aimYaw0-nx*YAW_SPAN;
+  myPitch=clamp(aimPitch0-ny*PITCH_SPAN,-1.3,1.3);
 }
 function frame(){
   requestAnimationFrame(frame);
