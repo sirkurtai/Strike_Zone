@@ -22,7 +22,9 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #cross::before{left:6px;top:0;width:2px;height:14px}
 #cross::after{top:6px;left:0;height:2px;width:14px}
 #lobby{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#15181d;z-index:5;padding:20px}
-#lobby h1{font-size:34px;letter-spacing:3px;margin-bottom:8px}
+#lobby h1{font-size:34px;letter-spacing:3px;margin-bottom:0}
+#ver{font-size:14px;color:#9aa4b2;margin-bottom:6px}
+#ver b{color:#3ddc84}
 #lobby input{width:260px;padding:12px;font-size:18px;border-radius:8px;border:1px solid #444;background:#23272f;color:#fff;text-align:center}
 #lobby button{width:260px;padding:14px;font-size:18px;border:0;border-radius:8px;background:#2f7de1;color:#fff;font-weight:700}
 #lobby button.alt{background:#3a3f48}
@@ -50,6 +52,7 @@ body.playing.rec #recbar{display:flex}
 <div id="cross"></div>
 <div id="lobby">
   <h1>STRIKE ZONE 3D</h1>
+  <div id="ver"></div>
   <input id="name" placeholder="Adın" maxlength="12" value="Oyuncu">
   <button id="create">Oda Kur</button>
   <input id="code" placeholder="Oda kodu" maxlength="4" autocapitalize="characters">
@@ -88,7 +91,16 @@ const ROWS=MAP.length, COLS=MAP[0].length;
 const R=0.3, EYE=1.6, SPEED=4, FIRE_GAP=0.15, DMG=34, HP=100, RESPAWN=3, WIN=20, RESET=6, WALL_H=2.5;
 const TEAM_NAME={O:'Turuncu',B:'Mavi'}, TEAM_COLOR={O:0xf08a24,B:0x3d8bfd}, TEAM_CSS={O:'#f08a24',B:'#3d8bfd'};
 const ALPHA='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const VERSION='2.0';
+const VERSION='2.1';
+
+// Ana menüde sürüm: bu cihazda bu sürüm ilk kez açılıyorsa "(yeni)" yazar
+(function(){
+  let seen=null; try{ seen=localStorage.getItem('sz_ver'); }catch(e){}
+  const el=document.getElementById('ver');
+  el.textContent='v'+VERSION+' ';
+  if(seen!==VERSION){ const b=document.createElement('b'); b.textContent='(yeni)'; el.appendChild(b); }
+  try{ localStorage.setItem('sz_ver',VERSION); }catch(e){}
+})();
 
 // ---------- Görsel katman ----------
 const glc=document.getElementById('gl'), uic=document.getElementById('ui'), uctx=uic.getContext('2d');

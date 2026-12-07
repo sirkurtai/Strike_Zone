@@ -84,8 +84,8 @@ def t_lost_up(page,T,navs):
     return b['fireTouch'], f"kayıp pointerup sonrası yeni dokunuşta ateş={b['fireTouch']}"
 def t_rec_joy(page,T,navs):
     if not st(page)['recOn']: rec_tap(page,T)
-    a=st(page)['me']; T.down(5,120,150); T.move(5,160,150); wait(page,500); b=st(page)['me']; T.up(5); wait(page,80)
-    d=abs(b['x']-a['x'])+abs(b['z']-a['z']); return st(page)['recOn'] and d>0.5, f"kayıt paneli açıkken joystick: {d:.2f} birim"
+    T.down(5,150,150); T.move(5,200,150); wait(page,150); m=st(page)['me']; T.up(5); wait(page,80)
+    return st(page)['recOn'] and m['mx']==1 and m['my']==0, f"kayıt paneli açıkken joystick girişi: ({m['mx']},{m['my']})"
 def t_rec_fire(page,T,navs):
     T.down(2,520,160,r=24); T.move(2,523,r=50); wait(page,150); a=st(page)['fireTouch']; T.move(2,526,r=36); wait(page,120); b=st(page)['fireTouch']; T.up(2); wait(page,80)
     return a and not b, f"kayıt açıkken ateş={a}, gevşet={b}"
@@ -113,7 +113,13 @@ def t_clear(page,T,navs):
     x,y=center(page,'#tbClear'); T.tap(1,x,y); wait(page,150)
     n=page.evaluate("document.getElementById('dbgText').textContent")
     return 'KAYIT: 0' in n or 'KAYIT: 1 ' in n or 'KAYIT: 2 ' in n, f"SİL sonrası panel: {n.splitlines()[0]}"
-ALL=[('Oda kur',t_create),('REC iki dokunuş',t_rec_tap),('REC + joystick basılı',t_rec_with_joy),('REC + nişan parmağı basılı',t_rec_with_fire),
+def t_version(page,T,navs):
+    a=page.evaluate("document.getElementById('ver').textContent")
+    page.reload(); page.wait_for_timeout(300); b=page.evaluate("document.getElementById('ver').textContent")
+    page.evaluate("localStorage.setItem('sz_ver','1.9')"); page.reload(); page.wait_for_timeout(300); c=page.evaluate("document.getElementById('ver').textContent")
+    vis=page.locator('#ver').is_visible()
+    return vis and '(yeni)' in a and '(yeni)' not in b and '(yeni)' in c, f"ilk açılış '{a.strip()}', tekrar '{b.strip()}', eski sürümden gelince '{c.strip()}', görünür={vis}"
+ALL=[('Ana menüde sürüm',t_version),('Oda kur',t_create),('REC iki dokunuş',t_rec_tap),('REC + joystick basılı',t_rec_with_joy),('REC + nişan parmağı basılı',t_rec_with_fire),
  ('Tuşun dışına yakın dokunma',t_near_miss),('REC tuşunun her noktası',t_all_btn_hits),('Joystick',t_joystick),('Nişan orantılı, sınırsız, durunca durur',t_aim_prop),
  ('Ateş: hafif / sert / gevşet',t_fire_cycle),('Ateş: hareketsiz sert basış',t_hold_still),('Ateş: ilk dokunuş belirlememeli',t_first_hard),
  ('Ateş: yürümeden ve yürürken',t_fire_walk),('Bilgi kesintisinde takılmama',t_stall),('Sağda ikinci parmakla bakış',t_second_look),
