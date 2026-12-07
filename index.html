@@ -101,7 +101,7 @@ const conns=new Map();
 let players=new Map(), shots=[], feed=[], scores={O:0,B:0}, phase='play', phaseEnd=0, winner=null, shotSeq=0;
 let myYaw=0, myPitch=0, fireTouch=false, mouseFire=false;
 const keys={};
-let joyId=null,joyX0=0,joyY0=0,joyX=0,joyY=0, aimId=null,aimX=0,aimY=0, fireId=null;
+let joyId=null,joyX0=0,joyY0=0,joyX=0,joyY=0, aimId=null,aimX=0,aimY=0, fireId=null,fireX=0,fireY=0;
 
 const now=()=>performance.now()/1000;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -264,7 +264,7 @@ uic.addEventListener('touchstart',e=>{
   e.preventDefault();
   for(const t of e.changedTouches){
     const fb=fireBtn();
-    if(fireId===null&&Math.hypot(t.clientX-fb.x,t.clientY-fb.y)<fb.r+12){fireId=t.identifier; fireTouch=true;}
+    if(fireId===null&&Math.hypot(t.clientX-fb.x,t.clientY-fb.y)<fb.r+12){fireId=t.identifier; fireTouch=true; fireX=t.clientX; fireY=t.clientY;}
     else if(joyId===null&&t.clientX<W*0.45){joyId=t.identifier; joyX0=joyX=t.clientX; joyY0=joyY=t.clientY;}
     else if(aimId===null){aimId=t.identifier; aimX=t.clientX; aimY=t.clientY;}
   }
@@ -277,6 +277,12 @@ uic.addEventListener('touchmove',e=>{
       myYaw-=(t.clientX-aimX)*0.006;
       myPitch=clamp(myPitch-(t.clientY-aimY)*0.006,-1.3,1.3);
       aimX=t.clientX; aimY=t.clientY;
+    }
+    else if(t.identifier===fireId){
+      // ATEŞ düğmesi de nişan kumandası: kaydırınca bakış değişir, basılı tutunca ateş edilir
+      myYaw-=(t.clientX-fireX)*0.006;
+      myPitch=clamp(myPitch-(t.clientY-fireY)*0.006,-1.3,1.3);
+      fireX=t.clientX; fireY=t.clientY;
     }
   }
 },{passive:false});
