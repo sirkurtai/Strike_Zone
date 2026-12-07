@@ -104,7 +104,7 @@ def t_rec_fire(page,T,navs):
 def t_copy(page,T,navs):
     menu_do(page,T,'#mCopy'); wait(page,250); txt=page.evaluate("document.getElementById('dbgOut').value")
     if st(page)['menu']: tap_el(page,T,'#mResume')
-    return 'POINTER:' in txt and 'ATES_DURDURMA' in txt and ',x,y' in txt and 'genislik esigi 85' in txt, f"kayıt metni {len(txt)} karakter, {len(txt.splitlines())} satır"
+    return 'POINTER:' in txt and 'ATES_DURDURMA' in txt and ',x,y' in txt and 'ATES DOKUNUSLARI' in txt, f"kayıt metni {len(txt)} karakter, {len(txt.splitlines())} satır"
 def t_exit(page,T,navs):
     menu_do(page,T,'#mExit'); wait(page,200); a=st(page)
     page.click('#create'); wait(page,250); b=st(page)
@@ -125,57 +125,81 @@ def t_version(page,T,navs):
     vis=page.locator('#ver').is_visible()
     return vis and '(yeni)' in a and '(yeni)' not in b and '(yeni)' in c, f"ilk açılış '{a.strip()}', tekrar '{b.strip()}', eski sürümden gelince '{c.strip()}', görünür={vis}"
 W=737
-def calibrate(page,T,r_norm,r_hard):
-    tap_el(page,T,'#calStart'); x,y=center(page,'#calPad')
-    for r in (r_norm,r_hard):
-        T.down(7,x-40,y,r=r)
-        for i in range(30): T.move(7,x-40+i*3,y,r=r); wait(page,100)
-        T.up(7); wait(page,200)
-    return st(page)
+from finger import radius
 def to_lobby(page,T):
     if st(page)['playing']: menu_do(page,T,'#mExit'); wait(page,200)
+def sweep(page,T,hard,rows=(0,1),cols=range(5)):
+    # Her bölgede parmağı yatay gezdir (konuma bağlı parmak modeli ile). Üst sıra tuşların altından geçer.
+    for r in rows:
+        for c in cols:
+            cx=(c+0.5)*W/5; cy=H*(0.36 if r==0 else 0.75)
+            T.down(7,cx-30,cy,r=radius(cx-30,hard))
+            for i in range(8): x=cx-30+i*8; T.move(7,x,cy,r=radius(x,hard)); wait(page,25)
+            T.up(7); wait(page,40)
+def fire_at(page,T,fx,hard):
+    X=int(W*fx); T.down(2,max(X,int(W*0.5)),150,r=radius(X,False)); T.move(2,X,150,r=radius(X,hard)); T.move(2,X+3,150,r=radius(X,hard)); wait(page,120)
+    f=st(page)['fireTouch']; T.up(2); wait(page,80); return f
+POS=(0.08,0.3,0.5,0.7,0.9)
 def t_calib(page,T,navs):
-    to_lobby(page,T); page.click('#settingsBtn'); wait(page,150)
-    s=calibrate(page,T,24.3,36.4); step=s['calStep']
-    x,y=center(page,'#calPad'); T.down(7,x,y,r=36.4); T.move(7,x+5,y,r=36.4); wait(page,150)
-    red=page.evaluate("document.getElementById('calPad').classList.contains('fire')"); T.move(7,x+9,y,r=24.3); wait(page,150)
-    calm=not page.evaluate("document.getElementById('calPad').classList.contains('fire')"); T.up(7)
-    tap_el(page,T,'#setClose')
-    return s['cfg']['fire']==60 and red and calm and not st(page)['settings'], f"normal 49 / sert 73 → eşik {s['cfg']['fire']} ('{step[:60]}…'); deneme: sert=kırmızı {red}, hafif=normal {calm}"
+    to_lobby(page,T); page.click('#settingsBtn'); wait(page,150); tap_el(page,T,'#calStart')
+    a=st(page); sweep(page,T,False); b=st(page); sweep(page,T,True); c=st(page)
+    m=c['calK']['map']; tap_el(page,T,'#calNext'); d=st(page); tap_el(page,T,'#setClose')
+    ok=a['calOpen'] and b['calK']['phase']=='hard' and c['calK']['phase']=='test' and d['cfg']['map'] and not d['calOpen']
+    return ok, f"aşamalar: {a['calK']['phase']}→{b['calK']['phase']}→{c['calK']['phase']}; bölge eşikleri {m['t'] if m else None}; kaydedildi={bool(d['cfg']['map'])}"
 def t_calib_game(page,T,navs):
-    page.click('#create'); wait(page,250)
-    T.down(2,520,160,r=24.3); T.move(2,524,r=36.4); wait(page,150); a=st(page)['fireTouch']; T.move(2,528,r=24.3); wait(page,150); b=st(page)['fireTouch']; T.up(2); wait(page,80)
-    return a and not b and st(page)['PTR_FIRE']==60, f"kalibrasyon sonrası oyunda: 73 genişlik → ateş={a}, 49 → ateş={b} (önceden 73 ateş etmezdi)"
+    page.click('#create'); wait(page,250); rows=[]; ok=True
+    for fx in POS:
+        n=fire_at(page,T,fx,False); h=fire_at(page,T,fx,True); ok=ok and (not n) and h
+        rows.append(f"{fx:.0%}: normal={'ATEŞ' if n else '-'} sert={'ATEŞ' if h else '-'}")
+    return ok, "konuma göre (normal hiç ateş etmemeli, sert her yerde ateş etmeli): "+" | ".join(rows)
 def t_cfg_persist(page,T,navs):
     menu_do(page,T,'#mExit'); page.reload(); wait(page,400); s=st(page)
-    return s['cfg']['fire']==60 and s['PTR_FIRE']==60, f"sayfa yenilendikten sonra eşik {s['cfg']['fire']}"
+    return bool(s['cfg']['map']) and len(s['cfg']['map']['t'])==10, f"sayfa yenilendikten sonra harita kayıtlı={bool(s['cfg']['map'])}"
+def t_calib_cancel(page,T,navs):
+    page.click('#settingsBtn'); wait(page,150); before=st(page)['cfg']['map']; tap_el(page,T,'#calStart'); sweep(page,T,False,rows=(1,),cols=range(2))
+    tap_el(page,T,'#calCancel'); s=st(page)
+    return (not s['calOpen']) and s['settings'] and s['cfg']['map']==before, f"Vazgeç → ayarlara döndü={s['settings']}, eski kalibrasyon korundu={s['cfg']['map']==before}"
+def t_calib_partial(page,T,navs):
+    tap_el(page,T,'#calStart'); sweep(page,T,False,rows=(1,),cols=range(5)); a=st(page)['calK']['phase']
+    sweep(page,T,False,rows=(0,),cols=range(2)); tap_el(page,T,'#calNext'); b=st(page)['calK']['phase']
+    sweep(page,T,True,rows=(0,1),cols=range(5)); c=st(page)['calK']
+    tap_el(page,T,'#calCancel'); tap_el(page,T,'#setClose')
+    return a=='normal' and b=='hard' and c['phase']=='test' and all(v for v in c['map']['t']), f"5/10 bölgede İleri çalışmadı (aşama {a}); 7/10'da İleri → {b}; eksik bölgeler komşudan dolduruldu: {c['map']['t']}"
 def t_calib_fail(page,T,navs):
-    to_lobby(page,T); page.click('#settingsBtn'); wait(page,150); s=calibrate(page,T,24.3,24.3); ok='ayırt edilemedi' in s['calStep'] and s['cfg']['fire']==60
-    return ok, f"sert = normal iken: '{s['calStep'][:70]}…', eşik değişmedi={s['cfg']['fire']==60}"
+    page.click('#settingsBtn'); wait(page,150); tap_el(page,T,'#calStart')
+    for hard in (False,False):
+        for r in (0,1):
+            for c in range(5):
+                cx=(c+0.5)*W/5; cy=H*(0.36 if r==0 else 0.75); T.down(7,cx-30,cy,r=30.35)
+                for i in range(8): T.move(7,cx-30+i*8,cy,r=30.35); wait(page,25)
+                T.up(7); wait(page,40)
+    k=st(page)['calK']; tap_el(page,T,'#calCancel'); tap_el(page,T,'#setClose')
+    return k['phase']=='test' and k['weak']==10, f"normal = sert ölçülünce {k['weak']}/10 bölge 'fark az' olarak işaretlendi; eşik normalin yarım basamak üstü: {k['map']['t'][:3]}…"
 def t_steppers(page,T,navs):
+    page.click('#settingsBtn'); wait(page,150)
     for _ in range(5): tap_el(page,T,'#fireMinus')
-    lo=st(page)['cfg']['fire']; tap_el(page,T,'#firePlus'); one=st(page)['cfg']['fire']
+    lo=page.evaluate("document.getElementById('fireVal').textContent"); tap_el(page,T,'#firePlus'); one=page.evaluate("document.getElementById('fireVal').textContent")
     for _ in range(10): tap_el(page,T,'#aimPlus')
     am=st(page)['cfg']['aim']; tap_el(page,T,'#setClose')
-    return lo==30 and one==60 and am==2.0, f"en düşük ateş seviyesi {lo} (dokunmak yeter), +1 → {one}; nişan hızı en fazla {am}×"
+    return lo=='Dokunmak yeter' and one=='Daha hafif' and am==2.0, f"ateş: en hafif '{lo}', +1 → '{one}'; nişan hızı en fazla {am}×"
 def t_aim_speed(page,T,navs):
     page.click('#create'); wait(page,250)
     T.down(2,450,150,r=24); wait(page,50); y0=st(page)['myYaw']; T.move(2,510); wait(page,60); y1=st(page)['myYaw']; T.up(2); wait(page,80)
     return abs((y0-y1)-0.852*2)<0.02, f"2.0× nişan hızında 60px → {y0-y1:.3f} rad (1.0×'de 0.852)"
+def t_lighter(page,T,navs):
+    # 'Daha hafif' (bir basamak aşağı): kenarda normal basış artık ateş eder
+    f=fire_at(page,T,0.9,False); return f, f"'Daha hafif' ayarında sağ kenarda normal basış ateş etti={f}"
 def t_touch_fire(page,T,navs):
-    menu_do(page,T,'#mSettings'); wait(page,100)
-    for _ in range(5): tap_el(page,T,'#fireMinus')
-    tap_el(page,T,'#setDefault'); d=st(page)['cfg']
-    for _ in range(5): tap_el(page,T,'#fireMinus')
+    menu_do(page,T,'#mSettings'); wait(page,100); tap_el(page,T,'#fireMinus')
     tap_el(page,T,'#setClose')
-    T.down(2,520,160,r=24.3); T.move(2,523,r=24.3); wait(page,150); a=st(page)['fireTouch']; T.up(2); wait(page,80)
-    menu_do(page,T,'#mSettings'); tap_el(page,T,'#setDefault'); tap_el(page,T,'#setClose')
-    return a and d['fire']==85 and d['aim']==1, f"'Dokunmak yeter' seviyesinde hafif dokunuş ateş eder={a}; Varsayılan → {d}"
+    T.down(2,520,160,r=20); wait(page,150); a=st(page)['fireTouch']; T.up(2); wait(page,80)
+    menu_do(page,T,'#mSettings'); tap_el(page,T,'#setDefault'); d=st(page)['cfg']; tap_el(page,T,'#setClose')
+    return a and d['adj']==0 and d['aim']==1 and d['map'] is None, f"'Dokunmak yeter': hareketsiz hafif dokunuş ateş eder={a}; Varsayılan → {d}"
 ALL=[('Ana menüde sürüm',t_version),('Oda kur',t_create),('☰ iOS kenar bölgelerinden uzak',t_edge_zones),('☰ menü açılır/kapanır',t_menu_open),('Menüden REC',t_rec_tap),('Joystick basılıyken ☰',t_menu_with_joy),('Nişan parmağı basılıyken ☰',t_menu_with_fire),('Menü açıkken oyuna dokunuş geçmez',t_menu_blocks_game),
  ('☰ dışına yakın dokunma',t_near_miss),('☰ tuşunun her noktası',t_all_btn_hits),('Joystick',t_joystick),('Nişan orantılı, sınırsız, durunca durur',t_aim_prop),
  ('Ateş: hafif / sert / gevşet',t_fire_cycle),('Ateş: hareketsiz sert basış',t_hold_still),('Ateş: ilk dokunuş belirlememeli',t_first_hard),
  ('Ateş: yürümeden ve yürürken',t_fire_walk),('Bilgi kesintisinde takılmama',t_stall),('Sağda ikinci parmakla bakış',t_second_look),
  ('Pointer iptali sonrası',t_ptr_cancel),('Kayıp pointerup sonrası',t_lost_up),('Kayıt açıkken joystick',t_rec_joy),('Kayıt açıkken ateş',t_rec_fire),
- ('Kaydı kopyala',t_copy),('Kaydı sil',t_clear),('Menüden ana menüye dönüş',t_exit),('Ayarlar: kalibrasyon',t_calib),('Kalibrasyon oyunda uygulanır',t_calib_game),('Ayar kalıcı',t_cfg_persist),('Kalibrasyon: ayırt edilemeyen basış',t_calib_fail),('Ayar düğmeleri',t_steppers),('Nişan hızı oyunda',t_aim_speed),('Dokunmak yeter + Varsayılan',t_touch_fire),('Menüden sayfayı yenile',t_reload)]
+ ('Kaydı kopyala',t_copy),('Kaydı sil',t_clear),('Menüden ana menüye dönüş',t_exit),('Tam ekran kalibrasyon akışı',t_calib),('Kalibrasyon: her konumda doğru ateş',t_calib_game),('Kalibrasyon kalıcı',t_cfg_persist),('Kalibrasyonda Vazgeç',t_calib_cancel),('Eksik bölgeyle kalibrasyon',t_calib_partial),('Ayırt edilemeyen basış',t_calib_fail),('Ayar düğmeleri',t_steppers),('Nişan hızı oyunda',t_aim_speed),('Daha hafif ayarı',t_lighter),('Dokunmak yeter + Varsayılan',t_touch_fire),('Menüden sayfayı yenile',t_reload)]
 if __name__=='__main__':
     r=run(ALL); print(f"\nSONUÇ: {sum(1 for x in r if x[1])}/{len(r)} geçti")

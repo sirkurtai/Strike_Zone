@@ -78,17 +78,22 @@ with sync_playwright() as p:
     def fire_at(yaw,pitch):   # A'nın bakışını ayarla ve aynı anda ateş et (giriş döngüsü araya giremez)
         A.evaluate(f"(()=>{{window.__t.host.setView({yaw},{pitch}); window.__t.host.place('{aid}',2.5,4.5,{yaw},{pitch}); window.__t.host.shoot('{aid}');}})()")
     def hpB(): return [q for q in A.evaluate('window.__t.host.players()') if q['id']==bid][0]
-    setup(); fire_at(-math.pi/2,0); A.wait_for_timeout(100); hs=hpB()
-    B.wait_for_timeout(250); feedB=B.evaluate("view.feed.join(' / ')") if False else None
-    B.wait_for_timeout(200); fd=B.evaluate('document.title') and ''
-    check('Kafadan vuruş tek mermide öldürür',hs['hp']==0 and not hs['alive'],f"B can={hs['hp']}, canlı={hs['alive']}")
-    A.wait_for_timeout(250); tilt=[m for m in st(A)['meshes'] if m['id']==bid][0]['tilt']
-    check('Ölen oyuncu yere düşer',tilt>1.2,f"A ekranında B'nin eğimi {tilt:.2f} rad")
-    setup(); B.wait_for_timeout(400)   # B'nin ekranı yeniden doğuşu görsün
+    def wait_live(pg,timeout=7000): return wait_until(lambda: st(pg)['ph']=='live',timeout,150,pg)
+    wait_live(A); setup(); fire_at(-math.pi/2,0); A.wait_for_timeout(100); hs=hpB()
+    check('Kafadan vuruş 80 hasar (tek başına öldürmez)',hs['hp']==20 and hs['alive'],f"B can={hs['hp']}, canlı={hs['alive']}")
+    fire_at(-math.pi/2,math.atan2(1.0-1.6,6)); A.wait_for_timeout(120); k=hpB()
+    A.wait_for_timeout(450); tilt=[m for m in st(A)['meshes'] if m['id']==bid][0]['tilt']
+    check('Kafa + gövde öldürür, ölen yere düşer',(not k['alive']) and tilt>1.2,f"B canlı={k['alive']}, A ekranında B'nin eğimi {tilt:.2f} rad")
+    rn0=st(A)['rn']; ok=wait_live(A,7000)
+    check('1v1: ölüm turu bitirir, yeni tur başlar',bool(ok) and st(A)['rn']==rn0+1 and st(A)['sc']['O']>=1,f"tur {rn0}→{st(A)['rn']}, skor {st(A)['sc']}")
+    setup(); B.wait_for_timeout(400)
     fire_at(-math.pi/2,math.atan2(1.0-1.6,6)); A.wait_for_timeout(120); body=hpB()
-    B.wait_for_timeout(250); vign=st(B)['myHitT']; flashB=[m for m in st(B)['meshes'] if m['id']==aid]
-    check('Gövdeden vuruş 34 hasar + vurulan ekranında kırmızı uyarı',body['hp']==66 and vign>0,f"B can={body['hp']}, B ekran uyarısı zamanı={vign:.1f}")
-    setup(); fire_at(-math.pi/2+0.25,0); A.wait_for_timeout(100)
+    B.wait_for_timeout(250); vign=st(B)['myHitT']
+    check('Gövdeden vuruş 25 hasar + vurulan ekranında kırmızı uyarı',body['hp']==75 and vign>0,f"B can={body['hp']}, B ekran uyarısı zamanı={vign:.1f}")
+    for i in range(3): fire_at(-math.pi/2,math.atan2(1.0-1.6,6))
+    A.wait_for_timeout(100); b4=hpB()
+    check('Gövdeye 4 mermi öldürür',not b4['alive'],f"4 gövde vuruşundan sonra B canlı={b4['alive']}")
+    wait_live(A,7000); setup(); fire_at(-math.pi/2+0.25,0); A.wait_for_timeout(100)
     check('Iska hasar vermez',hpB()['hp']==100,f"B can={hpB()['hp']}")
     A.wait_for_timeout(400); k0=st(A)['vmKick']; fire_at(-math.pi/2+0.25,0); A.wait_for_timeout(60); k1=st(A)['vmKick']
     check('Kendi silahın görünür ve ateşte geri teper',st(A)['vm'] and k1>0.01,f"silah görünür={st(A)['vm']}, geri tepme {k0:.3f}→{k1:.3f}")

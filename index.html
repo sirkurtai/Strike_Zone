@@ -68,9 +68,6 @@ body.playing.rec #recDot{display:block}
 #settings .panel{width:min(640px,96vw)}
 .cgrid{display:flex;flex-direction:column;gap:10px}
 .cleft,.cright{display:flex;flex-direction:column;gap:8px}
-#calPad{height:150px;border:2px dashed #4b5563;border-radius:12px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:15px;color:#9aa4b2;padding:8px;touch-action:none}
-#calPad.down{border-color:#9aa4b2;background:#262b34}
-#calPad.fire{border-color:#ff5a5a;background:#4a1f1f;color:#fff}
 #calMeter{position:relative;height:14px;background:#262b34;border-radius:7px;overflow:hidden}
 #calBar{position:absolute;left:0;top:0;bottom:0;width:0;background:#3ddc84}
 #calThr{position:absolute;top:0;bottom:0;width:3px;background:#ff5a5a}
@@ -83,13 +80,20 @@ body.playing.rec #recDot{display:block}
 .shead{display:flex;align-items:center;gap:8px}
 .shead h2{flex:1;text-align:left}
 .shead button{padding:9px 12px;font-size:14px}
+#calib{position:fixed;inset:0;z-index:9;display:none;background:#12151a}
+#calib.open{display:block}
+#calCv{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#calBtns{position:absolute;top:46px;left:50%;transform:translateX(-50%);display:flex;gap:8px;z-index:2}
+#calBtns button{padding:9px 14px;font-size:15px;border:0;border-radius:9px;background:#3a3f48;color:#fff;font-weight:700}
+#calBtns button.pri{background:#2f7de1}
+#calBtns button.off{opacity:.45}
+#calState{color:#cfd6e0;font-size:14px}
 @media (orientation:landscape) and (max-height:500px){
   #menu .panel{width:min(480px,96vw);display:grid;grid-template-columns:1fr 1fr}
   #menu .panel h2{grid-column:1/-1}
   .cgrid{flex-direction:row}.cleft,.cright{flex:1}
   #settings .panel{padding:10px;gap:6px}
   .cleft,.cright{gap:6px}
-  #calPad{height:150px}
   #calStep{min-height:0;font-size:13px}
   #calStart{padding:9px}
   .stepper button{padding:6px 0}
@@ -137,13 +141,11 @@ body.playing.rec #recDot{display:block}
   <div class="shead"><h2>Ayarlar</h2><button id="setDefault">Varsayılan</button><button id="setClose" class="pri">Kaydet ✓</button></div>
   <div class="cgrid">
     <div class="cleft">
-      <div id="calPad"><span id="calPadTxt">Kalibrasyon için parmağını buraya koy</span></div>
-      <div id="calMeter"><div id="calBar"></div><div id="calThr"></div></div>
-      <div id="calLive">temas genişliği: –</div>
+      <div id="calState" class="hint"></div>
+      <button id="calStart" class="pri">Kalibrasyonu başlat</button>
+      <div class="hint">Tam ekran, oyundaki gibi yatay. Ekranın her bölgesinde normal ve sert basışın ölçülür.</div>
     </div>
     <div class="cright">
-      <div id="calStep">Kalibrasyon, parmağının normal ve sert basışını ölçüp ateş eşiğini sana göre ayarlar.</div>
-      <button id="calStart" class="pri">Kalibrasyonu başlat</button>
       <div class="slabel">Ateş için gereken basış</div>
       <div class="stepper"><button id="fireMinus">−</button><span id="fireVal"></span><button id="firePlus">+</button></div>
       <div class="slabel">Nişan hızı</div>
@@ -151,6 +153,9 @@ body.playing.rec #recDot{display:block}
     </div>
   </div>
 </div></div>
+<div id="calib"><canvas id="calCv"></canvas>
+  <div id="calBtns"><button id="calCancel">Vazgeç</button><button id="calRedo">Baştan</button><button id="calNext" class="pri">İleri</button></div>
+</div>
 <div id="dbg" style="display:none;position:fixed;left:50%;transform:translateX(-50%);top:62px;z-index:4;width:max-content;max-width:44vw;background:rgba(0,0,0,.72);border-radius:8px;padding:6px;font:10px ui-monospace,monospace;color:#fff;pointer-events:none">
   <div id="dbgText" style="white-space:pre-wrap"></div>
   <textarea id="dbgOut" readonly style="display:none;pointer-events:auto;min-width:240px;width:100%;height:80px;margin-top:5px;font:9px monospace;-webkit-user-select:text;user-select:text"></textarea>
@@ -174,11 +179,13 @@ const MAP=[
 "#..................#",
 "####################"];
 const ROWS=MAP.length, COLS=MAP[0].length;
-const HEAD_Y=1.62, HEAD_R=0.16, BODY_R=0.28, BODY_TOP=1.47, DMG_HEAD=100, STEP_SPEED=2.4, INTERP=0.1;
-const R=0.3, EYE=1.6, SPEED=4, FIRE_GAP=0.15, DMG=34, HP=100, RESPAWN=3, WIN=20, RESET=6, WALL_H=2.5;
+const HEAD_Y=1.62, HEAD_R=0.16, BODY_R=0.28, BODY_TOP=1.47, DMG_HEAD=80, STEP_SPEED=2.4, INTERP=0.1;
+// Gövde 25 (4 mermi), kafa 80 (kafa + gövde). Tur: bir takım tamamen ölünce biter; süre dolarsa berabere.
+const R=0.3, EYE=1.6, SPEED=4, FIRE_GAP=0.15, DMG=25, HP=100, RESPAWN=3, RESET=6, WALL_H=2.5;
+const ROUND_TIME=120, ROUND_END=4, WIN_ROUNDS=8;
 const TEAM_NAME={O:'Turuncu',B:'Mavi'}, TEAM_COLOR={O:0xf08a24,B:0x3d8bfd}, TEAM_CSS={O:'#f08a24',B:'#3d8bfd'};
 const ALPHA='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const VERSION='2.5';
+const VERSION='2.6';
 
 // Ana menüde sürüm: bu cihazda bu sürüm ilk kez açılıyorsa "(yeni)" yazar
 (function(){
@@ -221,7 +228,7 @@ addEventListener('resize',resize); resize();
 // ---------- Durum ----------
 let peer=null, conn=null, isHost=false, myId=null, roomCode='', view=null, hudMsg='', hostTimer=null;
 const conns=new Map();
-let players=new Map(), shots=[], feed=[], scores={O:0,B:0}, phase='play', phaseEnd=0, winner=null, shotSeq=0;
+let players=new Map(), shots=[], feed=[], scores={O:0,B:0}, phase='warmup', phaseEnd=0, winner=null, shotSeq=0, roundNo=0, roundEndsAt=0, roundWin=null;
 let myYaw=0, myPitch=0, fireTouch=false, mouseFire=false;
 const keys={};
 let joyId=null,joyX0=0,joyY0=0,joyX=0,joyY=0, aimId=null,aimX=0,aimY=0, fireId=null,fireX=0,fireY=0;
@@ -229,16 +236,28 @@ let joyId=null,joyX0=0,joyY0=0,joyX=0,joyY=0, aimId=null,aimX=0,aimY=0, fireId=n
 const FIRE_R=30;
 function touchSize(t){return Math.max(t.radiusX||0,t.radiusY||0);}
 // Ateş = sağ parmağın canlı temas genişliği (Pointer Events). iPhone basınç vermiyor; genişlik ~48 hafif, ~73 orta, ~97 sert.
-// Ateş eşiği (temas genişliği). iPhone genişliği basamaklı bildirir: ~49, 73, 97, 121, 146.
-// Eşik seçenekleri basamakların ortasındadır; en düşük seçenek (30) her dokunuşu ateş sayar.
-const FIRE_LEVELS=[[30,'Dokunmak yeter'],[60,'Hafif'],[85,'Orta'],[109,'Sert'],[133,'Çok sert']];
-const CFG_DEF={fire:85,aim:1};
+// Ateş eşiği (temas genişliği). Telefonun bildirdiği değer basınç değil, parmağın değen alanıdır ve başparmağın
+// ekrandaki konumuna (duruşuna) göre değişir: kenarlarda parmak dikleşir, alan küçülür. Bu yüzden eşik konuma
+// göredir: tam ekran kalibrasyon 5x2 bölgenin her birinde normal ve sert basışı ölçer (cfg.map).
+// adj: -2 dokunmak yeter, -1 daha hafif (bir basamak), 0 ölçülen, +1/+2 daha sert.
+const LVL=24.28, DEF_THR=85;
+const CFG_DEF={aim:1,adj:0,map:null};
 let cfg={...CFG_DEF};
-try{ const c=JSON.parse(localStorage.getItem('sz_cfg')||'{}'); if(FIRE_LEVELS.some(l=>l[0]===c.fire)) cfg.fire=c.fire; if(c.aim>=0.4&&c.aim<=2.01) cfg.aim=Math.round(c.aim*10)/10; }catch(e){}
-let PTR_FIRE=cfg.fire, AIM_MUL=cfg.aim;   // bu genişlik ve üstü = sert basış
+try{
+  const c=JSON.parse(localStorage.getItem('sz_cfg')||'{}');
+  if(c.aim>=0.4&&c.aim<=2.01) cfg.aim=Math.round(c.aim*10)/10;
+  if(Number.isInteger(c.adj)&&c.adj>=-2&&c.adj<=2) cfg.adj=c.adj;
+  if(c.map&&Array.isArray(c.map.t)&&c.map.t.length===c.map.c*c.map.r&&c.map.t.every(v=>typeof v==='number'&&v>0)) cfg.map=c.map;
+}catch(e){}
+let PTR_FIRE=DEF_THR, AIM_MUL=cfg.aim;   // PTR_FIRE: son kullanılan eşik (gösterim için)
+function mapCell(m,x,y){ return clamp(Math.floor(y/H*m.r),0,m.r-1)*m.c+clamp(Math.floor(x/W*m.c),0,m.c-1); }
+function fireThrAt(x,y){
+  const base=cfg.map?cfg.map.t[mapCell(cfg.map,x,y)]:DEF_THR;
+  return Math.max(1,base+Math.max(-1,cfg.adj)*LVL);
+}
 const PTR_STALL=0.25;    // parmak hareket ederken bu kadar süre genişlik bilgisi gelmezse bilgi bayat sayılır → ateş durur
 const PTR_SILENT=0.8;    // parmak hareketsizken son sert-basış bilgisi en fazla bu kadar geçerli
-const AIM_YAW=0.0142, AIM_PITCH=0.0079, AIM_R=120;   // (oyuncunun nişan hızı ayarıyla çarpılır)   // nişan: piksel başına dönüş (sınırsız, orantılı); AIM_R yalnızca görsel çember
+const AIM_YAW=0.0142, AIM_PITCH=0.0079, AIM_R=120;   // nişan: piksel başına dönüş (nişan hızı ayarıyla çarpılır, sınırsız); AIM_R yalnızca görsel çember
 let lastPtrKey='', lastRecKey={};
 let fireX0=0, fireY0=0, fireLastMove=0, ptrLastEvt=0, lastPX=-1, lastPY=-1, lastPS=-1;
 let ptrId=null, ptrW=0, ptrH=0, ptrP=0, ptrFire=false, ptrMaxS=0, ptrSeen=0;
@@ -249,20 +268,30 @@ const now=()=>performance.now()/1000;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function isWall(x,z){const c=Math.floor(x), r=Math.floor(z); if(c<0||r<0||c>=COLS||r>=ROWS) return true; return MAP[r][c]==='#';}
 function blocked(x,z){return isWall(x-R,z-R)||isWall(x+R,z-R)||isWall(x-R,z+R)||isWall(x+R,z+R);}
-function spawnPos(team){
-  const cells=[];
-  for(let r=1;r<ROWS-1;r++) for(let c=1;c<COLS-1;c++){
-    if(MAP[r][c]!=='.') continue;
-    if((team==='O'&&c<=4)||(team==='B'&&c>=COLS-5)) cells.push([c+0.5,r+0.5]);
-  }
-  const [x,z]=cells[Math.random()*cells.length|0];
-  return {x,z};
+// Sabit doğuş noktaları: Turuncu sol kenar, Mavi sağ kenar; her oyuncuya katılırken kalıcı bir nokta verilir
+const SPAWNS={O:[],B:[]};
+(function(){
+  const order=[1,10,5,3,8,2,9,4,7,6];
+  for(const [team,cols,yaw] of [['O',[1,2],-Math.PI/2],['B',[COLS-2,COLS-3],Math.PI/2]])
+    for(const c of cols) for(const r of order) if(MAP[r]&&MAP[r][c]==='.') SPAWNS[team].push({x:c+0.5,z:r+0.5,yaw});
+})();
+function assignSpawn(team){
+  const used=new Set([...players.values()].filter(p=>p.team===team).map(p=>p.slot));
+  for(let i=0;i<SPAWNS[team].length;i++) if(!used.has(i)) return i;
+  return 0;
 }
-function respawn(p){const s=spawnPos(p.team); p.x=s.x; p.z=s.z; p.hp=HP; p.alive=true;}
+function respawn(p){
+  const s=SPAWNS[p.team][p.slot]||SPAWNS[p.team][0];
+  p.x=s.x; p.z=s.z; p.yaw=s.yaw; p.pitch=0; p.hp=HP; p.alive=true; p.respawnAt=0; p.sp=(p.sp||0)+1;
+}
 function addPlayer(id,name){
   let o=0,b=0; for(const p of players.values()){ if(p.team==='O') o++; else b++; }
-  const p={id,name,team:o<=b?'O':'B',x:0,z:0,yaw:0,pitch:0,hp:HP,alive:false,k:0,d:0,mx:0,my:0,fire:false,last:0,respawnAt:0};
-  players.set(id,p); respawn(p);
+  const team=o<=b?'O':'B';
+  const p={id,name,team,slot:assignSpawn(team),x:0,z:0,yaw:0,pitch:0,hp:HP,alive:false,k:0,d:0,mx:0,my:0,fire:false,last:0,respawnAt:0,sp:0};
+  players.set(id,p);
+  const s=SPAWNS[team][p.slot]||SPAWNS[team][0]; p.x=s.x; p.z=s.z; p.yaw=s.yaw;
+  if(phase==='live'||phase==='end'){ p.hp=0; }   // tur sürerken katılan: tur sonuna kadar izler
+  else respawn(p);
 }
 
 // ---------- Sunucu mantığı (oda kurucusu cihazda çalışır) ----------
@@ -313,16 +342,34 @@ function moveP(p,dt){
   if(!blocked(p.x+dx,p.z)) p.x+=dx;
   if(!blocked(p.x,p.z+dz)) p.z+=dz;
 }
+function teamStat(){ const s={O:0,B:0,aO:0,aB:0}; for(const p of players.values()){ s[p.team]++; if(p.alive) s['a'+p.team]++; } return s; }
+function startRound(t){
+  phase='live'; roundNo++; roundEndsAt=t+ROUND_TIME; roundWin=null; shots=[];
+  for(const p of players.values()) respawn(p);
+  feed.push({text:`— Tur ${roundNo} —`,t});
+}
+function endRound(t,win){
+  phase='end'; roundWin=win; phaseEnd=t+ROUND_END;
+  if(win){ scores[win]++; feed.push({text:`${TEAM_NAME[win]} turu kazandı`,t}); } else feed.push({text:'Tur berabere',t});
+  if(win&&scores[win]>=WIN_ROUNDS){ phase='over'; winner=win; phaseEnd=t+RESET; }
+}
 function hostTick(){
-  const dt=1/30, t=now();
-  if(phase==='over'&&t>=phaseEnd){
-    phase='play'; winner=null; scores={O:0,B:0}; shots=[];
-    for(const p of players.values()){p.k=0; p.d=0; respawn(p);}
+  const dt=1/30, t=now(), ts=teamStat();
+  if(phase==='over'){
+    if(t>=phaseEnd){ scores={O:0,B:0}; winner=null; roundNo=0; for(const p of players.values()){p.k=0; p.d=0;} if(ts.O&&ts.B) startRound(t); else { phase='warmup'; for(const p of players.values()) respawn(p); } }
   }
+  else if(!ts.O||!ts.B){ if(phase!=='warmup'){ phase='warmup'; for(const p of players.values()) if(!p.alive) p.respawnAt=t+RESPAWN; } }   // rakip yok: ısınma
+  else if(phase==='warmup') startRound(t);                                    // iki takımda da oyuncu var: tur başlar
+  else if(phase==='live'){
+    if(!ts.aO||!ts.aB) endRound(t, ts.aO?'O':ts.aB?'B':null);                // bir takımın hepsi öldü
+    else if(t>=roundEndsAt) endRound(t,null);                                // süre doldu
+  }
+  else if(phase==='end'&&t>=phaseEnd) startRound(t);
+  const canShoot=phase==='live'||phase==='warmup';
   for(const p of players.values()){
-    if(!p.alive){ if(phase==='play'&&t>=p.respawnAt) respawn(p); continue; }
-    moveP(p,dt);
-    if(p.fire&&phase==='play'&&t-p.last>=FIRE_GAP){p.last=t; shoot(p,t);}
+    if(!p.alive){ if(phase==='warmup'&&p.respawnAt&&t>=p.respawnAt) respawn(p); continue; }
+    if(phase!=='over') moveP(p,dt);
+    if(p.fire&&canShoot&&t-p.last>=FIRE_GAP){p.last=t; shoot(p,t);}
   }
   shots=shots.filter(s=>t-s.t<0.3);
   feed=feed.filter(f=>t-f.t<6);
@@ -331,18 +378,16 @@ function hostTick(){
 }
 function hit(p,shooterId,t,head){
   p.hp-=head?DMG_HEAD:DMG; if(p.hp>0) return;
-  p.hp=0; p.alive=false; p.d++; p.respawnAt=t+RESPAWN;
+  p.hp=0; p.alive=false; p.d++; p.respawnAt=phase==='warmup'?t+RESPAWN:0;   // turda: tur sonuna kadar ölü
   const s=players.get(shooterId);
-  if(s){
-    s.k++; scores[s.team]++; feed.push({text:`${s.name} → ${p.name}${head?'  (HS)':''}`,t});
-    if(scores[s.team]>=WIN){phase='over'; winner=s.team; phaseEnd=t+RESET;}
-  } else feed.push({text:`${p.name} öldü`,t});
+  if(s){ s.k++; feed.push({text:`${s.name} → ${p.name}${head?'  (HS)':''}`,t}); }
+  else feed.push({text:`${p.name} öldü`,t});
 }
 function snapshot(t){
   return {
-    ph:phase, w:winner, sc:{O:scores.O,B:scores.B}, left:Math.max(0,phaseEnd-t),
+    ph:phase, w:winner, rw:roundWin, rn:roundNo, rt:Math.max(0,roundEndsAt-t), sc:{O:scores.O,B:scores.B}, left:Math.max(0,phaseEnd-t),
     feed:feed.map(f=>f.text).slice(-4),
-    pl:[...players.values()].map(p=>({id:p.id,n:p.name,tm:p.team,x:p.x,z:p.z,yaw:p.yaw,pitch:p.pitch,hp:p.hp,al:p.alive,k:p.k,d:p.d,rs:Math.max(0,p.respawnAt-t)})),
+    pl:[...players.values()].map(p=>({id:p.id,n:p.name,tm:p.team,x:p.x,z:p.z,yaw:p.yaw,pitch:p.pitch,hp:p.hp,al:p.alive,k:p.k,d:p.d,rs:p.respawnAt?Math.max(0,p.respawnAt-t):0,sp:p.sp})),
     sh:shots.map(s=>({id:s.id,a:s.a,b:s.b,o:s.o}))
   };
 }
@@ -409,7 +454,7 @@ function leaveGame(){
   for(const b of beacons){ try{ b.destroy(); }catch(e){} } beacons=[];
   for(const m of meshes.values()) scene.remove(m.g); meshes.clear(); snaps.length=0; myHitHp=HP;
   if(hostTimer){ clearInterval(hostTimer); hostTimer=null; }
-  conns.clear(); players=new Map(); shots=[]; feed=[];
+  conns.clear(); players=new Map(); shots=[]; feed=[]; phase='warmup'; roundNo=0; scores={O:0,B:0}; winner=null; roundWin=null; mySp=-1;
   peer=null; conn=null; isHost=false; myId=null; roomCode=''; view=null;
   joyId=null; aimId=null; fireId=null; fireTouch=false; mouseFire=false; notice='';
   ptrId=null; ptrFire=false; ptrSeen=0; camInit=false;
@@ -551,7 +596,7 @@ function recSummary(){
   for(const k in by){const s=by[k]; out+=`${k}: n=${s.n} kuvvet ${s.fmin}-${s.fmax} yaricap ${s.rmin}-${s.rmax}\n`;}
   out+=`\nPOINTER: olay ${diag.ptrEvt}, hareketsiz_olay ${diag.ptrStill}, hareketsizken_genislik_degisimi ${diag.ptrStillSize}, down ${diag.ptrDown}, up ${diag.ptrUp}, iptal ${diag.ptrCancel}\n`;
   out+=`ATES_DURDURMA: bayat_bilgi ${diag.stalls}, sessizlik ${diag.silentStops}, bayat_esleme ${diag.lostAssoc}\n`;
-  out+=`\nATES DOKUNUSLARI (genislik esigi ${PTR_FIRE})\n`;
+  out+=`\nATES DOKUNUSLARI (esik: ${cfg.map?'kalibrasyon haritasi':'85'}, ayar ${cfg.adj})\n`;
   out+=`ates_dokunusu: ${fireTouchHist.length}, esik_asan: ${fireTouchHist.filter(h=>h.rmax>=PTR_FIRE).length}, ates_tetiklenen: ${fireTouchHist.filter(h=>h.fired).length}, ates_baslama_sayisi: ${fireStarts}\n`;
   for(const h of fireTouchHist.slice(-40)) out+=`  t=${h.t} genislik ${h.rmin===999?'-':h.rmin.toFixed(0)}->${h.rmax.toFixed(0)} ${h.rmax>=PTR_FIRE?'SERT':'hafif'} ates:${h.fired?'EVET':'hayir'}\n`;
   out+='\nzaman,olay,rol,kuvvet,genislik/yaricapX,yaricapY,ates,x,y\n';
@@ -564,7 +609,7 @@ function updateDbg(){
   const tn=now(); if(tn-dbgT<0.1) return; dbgT=tn;
   let s=`KAYIT: ${recLog.length} değişim\nSürükle; arada sert bas, gevşet.\n`;
   const age=fireId!==null&&ptrLastEvt?(now()-ptrLastEvt).toFixed(2):'-';
-  s+=`GENİŞLİK ${ptrW.toFixed(0)} / eşik ${PTR_FIRE} → ${ptrFire?'SERT':'hafif'} · bilgi yaşı ${age} sn\n`;
+  s+=`GENİŞLİK ${ptrW.toFixed(0)} / eşik ${PTR_FIRE.toFixed(0)} → ${ptrFire?'SERT':'hafif'} · bilgi yaşı ${age} sn\n`;
   s+=`olay ${diag.ptrEvt} · hareketsiz ${diag.ptrStill} (genişlik değişen ${diag.ptrStillSize}) · iptal ${diag.ptrCancel} · bayat ${diag.stalls}\n`;
   s+=`ateş: ${fireTouch?'EVET':'hayır'} · ateş dokunuşu ${fireTouchHist.length} · ateş eden ${fireTouchHist.filter(h=>h.fired).length}`;
   dbgText.textContent=s;
@@ -581,7 +626,7 @@ function clearLog(){ recLog=[]; lastRecKey={}; lastPtrKey=''; fireTouchHist=[]; 
 // ---------- Menü ----------
 const menuEl=document.getElementById('menu'), setEl=document.getElementById('settings');
 function openMenu(){ menuEl.classList.add('open'); }
-function closeOverlays(){ menuEl.classList.remove('open'); if(setEl.classList.contains('open')) closeSettings(); }
+function closeOverlays(){ menuEl.classList.remove('open'); if(setEl.classList.contains('open')) closeSettings(); if($('calib').classList.contains('open')) closeCalib(false); }
 function onTap(id,fn){ document.getElementById(id).addEventListener('click',e=>{ e.preventDefault(); fn(); }); }
 onTap('mResume',()=>closeOverlays());
 onTap('mRec',()=>{ toggleRec(); closeOverlays(); });
@@ -591,75 +636,128 @@ onTap('mSettings',()=>{ menuEl.classList.remove('open'); openSettings(); });
 onTap('mReload',()=>reloadGame());
 onTap('mExit',()=>{ closeOverlays(); leaveGame(); });
 
-// ---------- Ayarlar ve kalibrasyon ----------
-// 1) normal basışla gezdir  2) sert bas  3) sonucu dene. Eşik = normal (%90) ile sert (orta değer) arasında,
-// en yakın basamak ortasına yuvarlanır. Ayarlar bu cihazda saklanır.
-const cal={phase:'idle',normal:[],hard:[],time:0,down:false,w:0,id:null,last:0};
-const CAL_NEED=2.5;
+// ---------- Ayarlar ----------
 const $=id=>document.getElementById(id);
-function fireLabel(v){ const l=FIRE_LEVELS.find(x=>x[0]===v); return l?l[1]:String(v); }
+const ADJ_LABEL={'-2':'Dokunmak yeter','-1':'Daha hafif','1':'Daha sert','2':'Çok sert'};
+function fireLabel(){ return cfg.adj===0?(cfg.map?'Ölçülen (kalibre)':'Orta (varsayılan)'):ADJ_LABEL[cfg.adj]; }
 function renderSettings(){
-  $('fireVal').textContent=fireLabel(cfg.fire)+'  ('+cfg.fire+')';
+  $('fireVal').textContent=fireLabel();
   $('aimVal').textContent=cfg.aim.toFixed(1)+'×';
-  $('calThr').style.left=Math.min(100,cfg.fire/160*100)+'%';
+  $('calState').textContent=cfg.map?`Kalibre edildi ✓ (${cfg.map.c*cfg.map.r} bölge, eşikler ${Math.min(...cfg.map.t).toFixed(0)}–${Math.max(...cfg.map.t).toFixed(0)})`:'Kalibrasyon yapılmadı: tüm ekranda tek eşik kullanılıyor.';
+  $('calStart').textContent=cfg.map?'Yeniden kalibre et':'Kalibrasyonu başlat';
 }
-function saveCfg(){ PTR_FIRE=cfg.fire; AIM_MUL=cfg.aim; try{ localStorage.setItem('sz_cfg',JSON.stringify(cfg)); }catch(e){} renderSettings(); }
-function stepFire(d){ const i=FIRE_LEVELS.findIndex(l=>l[0]===cfg.fire); cfg.fire=FIRE_LEVELS[clamp(i+d,0,FIRE_LEVELS.length-1)][0]; saveCfg(); }
+function saveCfg(){ AIM_MUL=cfg.aim; try{ localStorage.setItem('sz_cfg',JSON.stringify(cfg)); }catch(e){} renderSettings(); }
+function stepFire(d){ cfg.adj=clamp(cfg.adj+d,-2,2); saveCfg(); }
 function stepAim(d){ cfg.aim=Math.round(clamp(cfg.aim+d,0.4,2)*10)/10; saveCfg(); }
-function openSettings(){ setEl.classList.add('open'); cal.phase='idle'; setCalStep(); renderSettings(); }
-function closeSettings(){ setEl.classList.remove('open'); cal.phase='idle'; cal.down=false; saveCfg(); }
-function setCalStep(msg){
-  const t={idle:'Kalibrasyon, parmağının normal ve sert basışını ölçüp ateş eşiğini sana göre ayarlar.',
-    normal:'1/3 · Parmağını kutuya koy ve NİŞAN ALIR GİBİ normal basarak gezdir.',
-    hard:'2/3 · Şimdi ATEŞ EDER GİBİ sert bas, basılı tutup gezdir.',
-    test:'3/3 · Dene: gezdirirken arada sert bas. Kutu kırmızı = ateş. Beğenmezsen aşağıdan ayarla.'}[cal.phase];
-  $('calStep').textContent=msg||t;
-  $('calStart').textContent=cal.phase==='idle'?'Kalibrasyonu başlat':'Baştan başla';
-  $('calPadTxt').textContent=cal.phase==='normal'?'Normal bas ve gezdir':cal.phase==='hard'?'SERT bas ve gezdir':cal.phase==='test'?'Gezdir, arada sert bas':'Kalibrasyon için parmağını buraya koy';
-}
-function pct(a,q){ const b=[...a].sort((x,y)=>x-y); return b.length?b[Math.min(b.length-1,Math.floor(q*(b.length-1)+0.5))]:0; }
-function finishCal(){
-  const n=pct(cal.normal,0.9), h=pct(cal.hard,0.5);
-  if(!n||!h){ cal.phase='idle'; setCalStep('Bu cihaz temas genişliği bildirmiyor. "Dokunmak yeter" seçeneğini kullanabilirsin.'); return; }
-  if(h<=n){ cal.phase='idle'; setCalStep(`Sert basış ayırt edilemedi (normal ${n.toFixed(0)}, sert ${h.toFixed(0)}). Parmağının düz kısmıyla daha sert basıp tekrar dene.`); return; }
-  const mid=(n+h)/2, cands=FIRE_LEVELS.slice(1).map(l=>l[0]).filter(v=>v>n&&v<=h);
-  cfg.fire=cands.length?cands.reduce((a,v)=>Math.abs(v-mid)<Math.abs(a-mid)?v:a):FIRE_LEVELS[1][0];
-  saveCfg(); cal.phase='test';
-  setCalStep(`3/3 · Ölçüldü: normal ${n.toFixed(0)}, sert ${h.toFixed(0)} → ateş eşiği "${fireLabel(cfg.fire)}". Şimdi dene: gezdirirken sert bas, kutu kırmızı olmalı.`);
-}
-const pad=$('calPad');
-function padSample(e){
-  const w=Math.max(e.width||0,e.height||0); cal.w=w;
-  if(cal.phase==='normal') cal.normal.push(w); else if(cal.phase==='hard') cal.hard.push(w);
-}
-pad.addEventListener('pointerdown',e=>{ if(cal.id!==null) return; cal.id=e.pointerId; cal.down=true; cal.last=now(); ensureAudio(); padSample(e); });
-pad.addEventListener('pointermove',e=>{ if(e.pointerId===cal.id) padSample(e); });
-function padUp(e){ if(e.pointerId===cal.id){ cal.id=null; cal.down=false; cal.w=0; } }
-pad.addEventListener('pointerup',padUp); pad.addEventListener('pointercancel',padUp);
-pad.addEventListener('touchstart',e=>e.preventDefault(),{passive:false});
-pad.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
-function calTick(){
-  if(!setEl.classList.contains('open')) return;
-  const t=now();
-  if(cal.down&&(cal.phase==='normal'||cal.phase==='hard')){
-    cal.time+=Math.min(0.1,t-cal.last);
-    if(cal.time>=CAL_NEED){ cal.time=0; if(cal.phase==='normal'){ cal.phase='hard'; cal.down=false; cal.id=null; setCalStep(); } else finishCal(); }
-  }
-  cal.last=t;
-  const firing=cal.down&&cal.w>=cfg.fire;
-  pad.classList.toggle('down',cal.down); pad.classList.toggle('fire',firing&&cal.phase!=='normal'&&cal.phase!=='hard');
-  $('calBar').style.width=Math.min(100,cal.w/160*100)+'%';
-  $('calBar').style.background=firing?'#ff5a5a':'#3ddc84';
-  const prog=(cal.phase==='normal'||cal.phase==='hard')?` · ilerleme %${Math.round(cal.time/CAL_NEED*100)}`:'';
-  $('calLive').textContent=`temas genişliği: ${cal.down?cal.w.toFixed(0):'–'} · eşik ${cfg.fire}${firing?' → ATEŞ':''}${prog}`;
-}
-onTap('calStart',()=>{ cal.phase='normal'; cal.normal=[]; cal.hard=[]; cal.time=0; setCalStep(); });
+function openSettings(){ setEl.classList.add('open'); renderSettings(); }
+function closeSettings(){ setEl.classList.remove('open'); saveCfg(); }
 onTap('firePlus',()=>stepFire(1)); onTap('fireMinus',()=>stepFire(-1));
 onTap('aimPlus',()=>stepAim(0.1)); onTap('aimMinus',()=>stepAim(-0.1));
 onTap('setDefault',()=>{ cfg={...CFG_DEF}; saveCfg(); });
 onTap('setClose',()=>closeSettings());
 onTap('settingsBtn',()=>openSettings());
+onTap('calStart',()=>openCalib());
 renderSettings();
+
+// ---------- Tam ekran kalibrasyon ----------
+// 1) normal basışla tüm bölgeleri gez  2) sert basışla tüm bölgeleri gez  3) dene, kaydet.
+// Her bölgenin eşiği: n = normal genişliğin %90'lık değeri, h = sert genişliğin orta değeri;
+//   h > n ise eşik = n + 0.35·(h − n)  (iPhone basamaklarında normal seviyenin hemen üstü: daha az bastırmak yeter)
+//   h ≤ n ise bölge "zayıf": eşik = n + yarım basamak.
+// Veri toplanamayan bölgeler en yakın ölçülmüş bölgenin eşiğini alır.
+const CG_C=5, CG_R=2, CG_NEED=6;
+const calEl=$('calib'), cv=$('calCv'), cc=cv.getContext('2d');
+const K={phase:'idle',N:[],Hd:[],id:null,down:false,w:0,x:0,y:0,waitUp:false,map:null,weak:0,msg:''};
+function cellOf(x,y){ return clamp(Math.floor(y/H*CG_R),0,CG_R-1)*CG_C+clamp(Math.floor(x/W*CG_C),0,CG_C-1); }
+function filled(arr){ return arr.filter(a=>a.length>=CG_NEED).length; }
+function openCalib(){ setEl.classList.remove('open'); calEl.classList.add('open'); calRestart(); }
+function closeCalib(back){ calEl.classList.remove('open'); K.phase='idle'; K.id=null; K.down=false; if(back) openSettings(); }
+function calRestart(){ K.phase='normal'; K.N=Array.from({length:CG_C*CG_R},()=>[]); K.Hd=Array.from({length:CG_C*CG_R},()=>[]); K.map=null; K.msg=''; K.waitUp=K.down; }
+function pctl(a,q){ const b=[...a].sort((x,y)=>x-y); return b.length?b[Math.min(b.length-1,Math.floor(q*(b.length-1)+0.5))]:0; }
+function calFinish(){
+  const n=CG_C*CG_R, t=new Array(n).fill(null); let weak=0;
+  for(let i=0;i<n;i++){
+    if(K.N[i].length<2||K.Hd[i].length<2) continue;
+    const nv=pctl(K.N[i],0.9), hv=pctl(K.Hd[i],0.5);
+    if(!nv||!hv) continue;
+    if(hv>nv) t[i]=nv+0.35*(hv-nv); else { t[i]=nv+LVL/2; weak++; }
+  }
+  if(t.every(v=>v===null)){ K.phase='normal'; K.msg='Bu cihaz temas genişliği bildirmiyor. Ayarlardan "Dokunmak yeter"i seçebilirsin.'; calRestart(); return; }
+  for(let i=0;i<n;i++) if(t[i]===null){     // ölçülmeyen bölge: en yakın ölçülmüş bölge
+    let best=null, bd=1e9; const ci=i%CG_C, ri=Math.floor(i/CG_C);
+    for(let j=0;j<n;j++) if(t[j]!==null){ const d=Math.abs(j%CG_C-ci)+Math.abs(Math.floor(j/CG_C)-ri); if(d<bd){bd=d;best=t[j];} }
+    t[i]=best;
+  }
+  K.map={c:CG_C,r:CG_R,t:t.map(v=>Math.round(v*10)/10)}; K.weak=weak; K.phase='test'; K.waitUp=K.down;
+}
+function calAdvance(force){
+  const arr=K.phase==='normal'?K.N:K.Hd, f=filled(arr), need=CG_C*CG_R;
+  if(f<need&&!(force&&f>=Math.ceil(need*0.6))) return false;
+  if(K.phase==='normal'){ K.phase='hard'; K.waitUp=K.down; }
+  else if(K.phase==='hard') calFinish();
+  return true;
+}
+function calSample(e){
+  const w=Math.max(e.width||0,e.height||0); K.w=w; K.x=e.clientX; K.y=e.clientY;
+  if(K.waitUp||H>W) return;                   // aşama değişince parmak kalkana kadar örnek alma; dikeyde alma
+  const i=cellOf(K.x,K.y);
+  if(K.phase==='normal') K.N[i].push(w); else if(K.phase==='hard') K.Hd[i].push(w); else return;
+  if(filled(K.phase==='normal'?K.N:K.Hd)===CG_C*CG_R) calAdvance(false);
+}
+cv.addEventListener('pointerdown',e=>{ if(K.id!==null) return; K.id=e.pointerId; K.down=true; calSample(e); });
+cv.addEventListener('pointermove',e=>{ if(e.pointerId===K.id) calSample(e); });
+function calUp(e){ if(e.pointerId===K.id){ K.id=null; K.down=false; K.waitUp=false; } }
+cv.addEventListener('pointerup',calUp); cv.addEventListener('pointercancel',calUp);
+cv.addEventListener('touchstart',e=>e.preventDefault(),{passive:false});
+cv.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+onTap('calCancel',()=>closeCalib(true));
+onTap('calRedo',()=>calRestart());
+onTap('calNext',()=>{
+  if(K.phase==='test'){ cfg.map=K.map; cfg.adj=0; saveCfg(); closeCalib(true); }
+  else calAdvance(true);
+});
+function calThr(x,y){ return K.map?K.map.t[mapCell(K.map,x,y)]:DEF_THR; }
+function drawCalib(){
+  if(!calEl.classList.contains('open')) return;
+  const d=Math.min(devicePixelRatio||1,2);
+  if(cv.width!==Math.round(W*d)||cv.height!==Math.round(H*d)){ cv.width=Math.round(W*d); cv.height=Math.round(H*d); }
+  cc.setTransform(d,0,0,d,0,0); cc.clearRect(0,0,W,H);
+  const nb=$('calNext');
+  if(H>W){
+    cc.fillStyle='#fff'; cc.textAlign='center'; cc.font='bold 18px system-ui';
+    cc.fillText('Kalibrasyonu oyundaki gibi YATAY yap',W/2,H/2); cc.font='14px system-ui'; cc.fillText('Telefonu yan çevir',W/2,H/2+24);
+    return;
+  }
+  const cw=W/CG_C, ch=H/CG_R, arr=K.phase==='normal'?K.N:K.Hd;
+  for(let r=0;r<CG_R;r++) for(let c=0;c<CG_C;c++){
+    const i=r*CG_C+c, x=c*cw, y=r*ch;
+    if(K.phase==='test'){
+      const inCell=K.down&&cellOf(K.x,K.y)===i, fire=inCell&&K.w>=K.map.t[i];
+      cc.fillStyle=fire?'rgba(255,70,70,0.55)':inCell?'rgba(61,220,132,0.25)':'rgba(255,255,255,0.04)'; cc.fillRect(x+2,y+2,cw-4,ch-4);
+      cc.fillStyle='rgba(255,255,255,0.55)'; cc.font='12px system-ui'; cc.textAlign='center'; cc.fillText('eşik '+K.map.t[i].toFixed(0),x+cw/2,y+ch-10);
+    } else {
+      const k=Math.min(1,arr[i].length/CG_NEED);
+      cc.fillStyle=K.phase==='normal'?`rgba(61,220,132,${0.08+0.42*k})`:`rgba(255,150,40,${0.08+0.42*k})`; cc.fillRect(x+2,y+2,cw-4,ch-4);
+      cc.fillStyle='rgba(255,255,255,0.7)'; cc.font='bold 13px system-ui'; cc.textAlign='center'; cc.fillText(k>=1?'✓':Math.round(k*100)+'%',x+cw/2,y+ch-10);
+    }
+    cc.strokeStyle='rgba(255,255,255,0.18)'; cc.lineWidth=1; cc.strokeRect(x+2,y+2,cw-4,ch-4);
+  }
+  const need=CG_C*CG_R, f=K.phase==='test'?need:filled(arr);
+  const title={normal:`1/3 · NORMAL bas: nişan alır gibi parmağını bütün kutularda gezdir (${f}/${need})`,
+    hard:`2/3 · SERT bas: ateş eder gibi basarak bütün kutularda gezdir (${f}/${need})`,
+    test:`3/3 · Dene: normal gezdir (yeşil), sert bas (kırmızı = ateş). Beğenirsen Kaydet.${K.weak?`  (${K.weak} bölgede fark az)`:''}`}[K.phase]||'';
+  cc.fillStyle='#fff'; cc.textAlign='center'; cc.font='bold 14px system-ui'; cc.fillText(title,W/2,112);
+  if(K.msg){ cc.fillStyle='#f6c343'; cc.font='13px system-ui'; cc.fillText(K.msg,W/2,132); }
+  if(K.waitUp){ cc.fillStyle='#f6c343'; cc.font='13px system-ui'; cc.fillText('Parmağını kaldırıp yeniden başla',W/2,132); }
+  if(K.down){
+    const thr=calThr(K.x,K.y), fire=K.phase==='test'&&K.w>=thr;
+    cc.beginPath(); cc.arc(K.x,K.y,Math.max(8,K.w/2),0,Math.PI*2); cc.strokeStyle=fire?'#ff5a5a':'#fff'; cc.lineWidth=3; cc.stroke();
+    cc.fillStyle='#fff'; cc.font='12px system-ui'; cc.fillText(`genişlik ${K.w.toFixed(0)}${K.phase==='test'?' / eşik '+thr.toFixed(0):''}`,K.x,K.y-Math.max(8,K.w/2)-8);
+  }
+  nb.textContent=K.phase==='test'?'Kaydet':'İleri';
+  $('calRedo').style.display=K.phase==='test'?'':'none';   // ölçüm sırasında yanlışlıkla basılmasın
+  nb.classList.toggle('off',K.phase!=='test'&&f<Math.ceil(need*0.6));
+}
 
 // ---------- Kontroller ----------
 addEventListener('keydown',e=>{keys[e.code]=true; if(e.code==='Space') e.preventDefault();});
@@ -702,7 +800,8 @@ function ptrUpdate(e){
   ptrW=e.width||0; ptrH=e.height||0; ptrP=e.pressure||0; ptrSeen++; ptrLastEvt=t;
   ptrMaxS=Math.max(ptrMaxS,sz);
   if(fireId!==null) fireTouchSize(sz);
-  ptrFire=sz>=PTR_FIRE;                  // her yeni bilgi durumu doğrudan belirler (takılı kalma yok)
+  PTR_FIRE=fireThrAt(e.clientX,e.clientY);
+  ptrFire=sz>=PTR_FIRE;                  // her yeni bilgi durumu, parmağın bulunduğu bölgenin eşiğiyle belirlenir
   const pk=ptrW.toFixed(0)+(ptrFire?'f':'n');
   if(recOn&&recLog.length<5000&&pk!==lastPtrKey){ lastPtrKey=pk; recLog.push([+(t-recStart).toFixed(2),'ptr','ATES',+ptrP.toFixed(3),+ptrW.toFixed(1),+ptrH.toFixed(1),ptrFire?1:0,Math.round(e.clientX),Math.round(e.clientY)]); }
 }
@@ -756,7 +855,7 @@ function endTouch(e){
 // Ateş kararı: yalnızca canlı genişlik bilgisi. İlk dokunuştaki temas alanı ateşi belirlemez.
 function firePressed(){
   if(fireId===null) return false;
-  if(forceUnsupported) return true;              // cihaz genişlik bildirmiyorsa basılı tutmak ateş eder
+  if(forceUnsupported||cfg.adj===-2) return true; // cihaz genişlik bildirmiyorsa ya da 'dokunmak yeter' seçiliyse basılı tutmak ateş eder
   if(!ptrFire) return false;
   const t=now();
   if(fireLastMove-ptrLastEvt>PTR_STALL){ ptrFire=false; diag.stalls++; recEvt('bayat'); return false; }   // parmak hareketli ama genişlik bilgisi kesildi
@@ -932,7 +1031,7 @@ function playNoise(dur,gain,pan,lowpass,decay){
 function playShot(x,z,own){ sfx.shots++; const s=own?{g:1,p:0}:spatial(x,z); playNoise(0.18,0.6*s.g,s.p,own?0:2400,3); }
 function playStep(x,z){ sfx.steps++; const s=spatial(x,z); playNoise(0.07,0.45*s.g,s.p,500,2); }
 const seenShots=new Set();
-let lastRenderT=0;
+let lastRenderT=0, mySp=-1;
 function renderWorld(){
   const t=now(), dt=lastRenderT?Math.min(0.1,t-lastRenderT):0; lastRenderT=t;
   let me=null;
@@ -954,6 +1053,7 @@ function renderWorld(){
     }
     if(seenShots.size>500) seenShots.clear();
     me=meP;
+    if(me&&me.sp!==mySp){ mySp=me.sp; myYaw=me.yaw; myPitch=0; camInit=false; }   // yeniden doğunca rakibe dön, kamera atlasın
     if(me){
       camTarget.set(me.x,EYE,me.z);
       if(!camInit){camera.position.copy(camTarget); camInit=true;}
@@ -976,11 +1076,22 @@ function drawUI(){
     return;
   }
   const me=view.pl.find(p=>p.id===myId);
+  const MY=Math.max(104,H*0.5-40);   // orta mesajların yüksekliği: üst skor alanıyla çakışmasın
   const hk=1-(now()-myHitT)/0.35;
   if(hk>0){ const gr=uctx.createRadialGradient(W/2,H/2,Math.min(W,H)*0.3,W/2,H/2,Math.max(W,H)*0.7); gr.addColorStop(0,'rgba(255,0,0,0)'); gr.addColorStop(1,`rgba(255,0,0,${0.45*hk})`); uctx.fillStyle=gr; uctx.fillRect(0,0,W,H); }
+  // Üst orta: takım skorları (kazanılan tur), tur/süre, canlı sayıları
+  const aO=view.pl.filter(p=>p.tm==='O'&&p.al).length, aB=view.pl.filter(p=>p.tm==='B'&&p.al).length;
+  const nO=view.pl.filter(p=>p.tm==='O').length, nB=view.pl.filter(p=>p.tm==='B').length;
+  uctx.font='bold 20px system-ui'; uctx.textAlign='right'; uctx.fillStyle=TEAM_CSS.O; uctx.fillText(`${view.sc.O}`,W/2-14,28);
+  uctx.textAlign='center'; uctx.fillStyle='#fff'; uctx.fillText(':',W/2,28);
+  uctx.textAlign='left'; uctx.fillStyle=TEAM_CSS.B; uctx.fillText(`${view.sc.B}`,W/2+14,28);
+  uctx.font='12px system-ui'; uctx.textAlign='right'; uctx.fillStyle=TEAM_CSS.O; uctx.fillText(`Turuncu ${aO}/${nO}`,W/2-44,26);
+  uctx.textAlign='left'; uctx.fillStyle=TEAM_CSS.B; uctx.fillText(`${aB}/${nB} Mavi`,W/2+44,26);
   uctx.textAlign='center'; uctx.fillStyle='#fff';
-  uctx.font='bold 20px system-ui'; uctx.fillText(`${view.sc.O}  :  ${view.sc.B}`,W/2,28);
-  uctx.font='12px system-ui'; uctx.fillText(`Oda ${roomCode}${lanTag()} · ${WIN} öldürme ile kazanılır`,W/2,46);
+  const rt=Math.ceil(view.rt||0), clock=`${Math.floor(rt/60)}:${String(rt%60).padStart(2,'0')}`;
+  const line=view.ph==='warmup'?'Isınma · rakip takım bekleniyor':view.ph==='live'?`Tur ${view.rn} · ${clock}`:view.ph==='end'?`Tur ${view.rn} bitti`:'Maç bitti';
+  uctx.font='bold 13px system-ui'; uctx.fillText(line,W/2,46);
+  uctx.font='11px system-ui'; uctx.fillStyle='rgba(255,255,255,0.75)'; uctx.fillText(`Oda ${roomCode}${lanTag()} · ${WIN_ROUNDS} tur alan kazanır`,W/2,61);
 
   uctx.textAlign='left'; uctx.font='13px system-ui';
   view.feed.forEach((t,i)=>uctx.fillText(t,12,24+i*17));
@@ -990,15 +1101,25 @@ function drawUI(){
     uctx.fillStyle=me.al?'#3ddc84':'#777'; uctx.fillRect(12,H-38,170*me.hp/HP,26);
     uctx.fillStyle='#fff'; uctx.font='bold 13px system-ui';
     uctx.fillText(`HP ${me.hp}  ·  K ${me.k}  D ${me.d}`,20,H-21);
-    if(!me.al&&view.ph==='play'){
-      uctx.textAlign='center'; uctx.font='bold 22px system-ui';
-      uctx.fillText(`Yeniden doğuyor: ${Math.ceil(me.rs)}`,W/2,H/2-70);
+    if(!me.al&&view.ph!=='over'){
+      uctx.textAlign='center'; uctx.fillStyle='#fff'; uctx.font='bold 22px system-ui';
+      if(view.ph==='warmup') uctx.fillText(`Yeniden doğuyor: ${Math.ceil(me.rs)}`,W/2,MY);
+      else if(view.ph==='live'){
+        const mates=view.pl.filter(p=>p.tm===me.tm&&p.al).length;
+        uctx.fillText('Öldün · tur bitince doğacaksın',W/2,MY);
+        uctx.font='14px system-ui'; uctx.fillText(`Takımında ${mates} canlı oyuncu var`,W/2,MY+22);
+      }
     }
+  }
+  if(view.ph==='end'){
+    uctx.textAlign='center'; uctx.font='bold 26px system-ui';
+    uctx.fillStyle=view.rw?TEAM_CSS[view.rw]:'#fff'; uctx.fillText(view.rw?`${TEAM_NAME[view.rw]} turu kazandı`:'Süre doldu: berabere',W/2,MY);
+    uctx.fillStyle='#fff'; uctx.font='14px system-ui'; uctx.fillText(`Yeni tur ${Math.ceil(view.left)} sn sonra · herkes başlangıç noktasından doğar`,W/2,MY+24);
   }
   if(view.ph==='over'){
     uctx.textAlign='center'; uctx.fillStyle='#fff';
-    uctx.font='bold 28px system-ui'; uctx.fillText(`${TEAM_NAME[view.w]} takımı kazandı!`,W/2,H/2-100);
-    uctx.font='14px system-ui'; uctx.fillText(`Yeni maç ${Math.ceil(view.left)} sn sonra`,W/2,H/2-74);
+    uctx.font='bold 28px system-ui'; uctx.fillText(`${TEAM_NAME[view.w]} takımı maçı kazandı!`,W/2,MY);
+    uctx.font='14px system-ui'; uctx.fillText(`Yeni maç ${Math.ceil(view.left)} sn sonra`,W/2,MY+24);
   }
 
   if(joyId!==null){
@@ -1045,7 +1166,7 @@ function frame(){
   renderWorld();
   drawUI();
   updateDbg();
-  calTick();
+  drawCalib();
 }
 requestAnimationFrame(frame);
 </script>
