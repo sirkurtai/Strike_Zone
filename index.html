@@ -48,11 +48,11 @@ body.playing #lobby{display:none}
 body.playing #cross{display:block}
 #cross{display:none}
 @media (orientation:portrait){body.playing #rotate{display:flex}}
-#topbar{position:fixed;right:10px;top:10px;z-index:6;display:none;gap:10px;pointer-events:none}
+#topbar{position:fixed;right:56px;top:48px;z-index:6;display:none;gap:10px;pointer-events:none}
 body.playing #topbar{display:flex}
 #topbar button{pointer-events:none;min-width:56px;height:48px;padding:0 10px;border:1px solid rgba(255,255,255,.5);border-radius:10px;background:rgba(0,0,0,.5);color:#fff;font:bold 18px system-ui;touch-action:manipulation}
 #topbar button#tbRec{font-size:13px}
-#recbar{position:fixed;right:10px;top:66px;z-index:6;display:none;gap:10px;pointer-events:none}
+#recbar{position:fixed;right:56px;top:106px;z-index:6;display:none;gap:10px;pointer-events:none}
 body.playing.rec #recbar{display:flex}
 #recbar button{pointer-events:none;min-width:56px;height:40px;padding:0 10px;border:1px solid rgba(255,255,255,.5);border-radius:10px;background:rgba(0,0,0,.5);color:#fff;font:bold 13px system-ui}
 #recbar button.press{background:rgba(255,255,255,.45)!important}
@@ -78,7 +78,7 @@ body.playing.rec #recbar{display:flex}
     <div id="status"></div>
   </div>
   <div class="col" id="lanBox">
-    <div id="lanTitle">Bu ağdaki oyunlar</div>
+    <div id="lanTitle">Açık oyunlar</div>
     <div id="lanList">Aranıyor…</div>
     <div id="lanDiag"></div>
   </div>
@@ -88,7 +88,7 @@ body.playing.rec #recbar{display:flex}
 <div id="topbar">
   <button id="tbRec">REC</button><button id="tbReload">↻</button><button id="tbExit">✕</button>
 </div>
-<div id="dbg" style="display:none;position:fixed;left:50%;transform:translateX(-50%);top:58px;z-index:4;width:max-content;max-width:50vw;background:rgba(0,0,0,.72);border-radius:8px;padding:6px;font:10px ui-monospace,monospace;color:#fff;pointer-events:none">
+<div id="dbg" style="display:none;position:fixed;left:50%;transform:translateX(-50%);top:62px;z-index:4;width:max-content;max-width:44vw;background:rgba(0,0,0,.72);border-radius:8px;padding:6px;font:10px ui-monospace,monospace;color:#fff;pointer-events:none">
   <div id="dbgText" style="white-space:pre-wrap"></div>
   <textarea id="dbgOut" readonly style="display:none;pointer-events:auto;min-width:240px;width:100%;height:80px;margin-top:5px;font:9px monospace;-webkit-user-select:text;user-select:text"></textarea>
 </div>
@@ -115,7 +115,7 @@ const HEAD_Y=1.62, HEAD_R=0.16, BODY_R=0.28, BODY_TOP=1.47, DMG_HEAD=100, STEP_S
 const R=0.3, EYE=1.6, SPEED=4, FIRE_GAP=0.15, DMG=34, HP=100, RESPAWN=3, WIN=20, RESET=6, WALL_H=2.5;
 const TEAM_NAME={O:'Turuncu',B:'Mavi'}, TEAM_COLOR={O:0xf08a24,B:0x3d8bfd}, TEAM_CSS={O:'#f08a24',B:'#3d8bfd'};
 const ALPHA='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const VERSION='2.3';
+const VERSION='2.4';
 
 // Ana menüde sürüm: bu cihazda bu sürüm ilk kez açılıyorsa "(yeni)" yazar
 (function(){
@@ -293,11 +293,14 @@ function makeCode(){let s=''; for(let i=0;i<4;i++) s+=ALPHA[Math.random()*ALPHA.
 function createRoom(){
   const name=getName(), code=makeCode();
   isHost=true; roomCode=code; hostName=name;
+  setStatus('Oda kuruluyor…');
   peer=new Peer('szone3d-'+code);
+  const myPeer=peer;
+  setTimeout(()=>{ if(peer===myPeer&&!myId){ leaveGame(); setStatus('Sunucuya bağlanılamadı. İnternet bağlantını kontrol edip tekrar dene.'); } },12000);
   peer.on('open',id=>{
     myId=id; addPlayer(id,name);
     hostTimer=setInterval(hostTick,1000/30);
-    startGame();
+    setStatus(''); startGame();
     startBeacons();
   });
   peer.on('connection',c=>{
@@ -305,10 +308,12 @@ function createRoom(){
     c.on('data',d=>onHostData(c,d));
     c.on('close',()=>{conns.delete(c.peer); players.delete(c.peer);});
   });
-  peer.on('error',e=>setStatus(e.type==='unavailable-id'?'Bu kod kullanımda, tekrar dene.':'Hata: '+e.type));
+  // Oyun başlamadan gelen hata: bağlantıyı temizle ki Oda Kur / Katıl tekrar çalışsın
+  peer.on('error',e=>{ if(peer!==myPeer||document.body.classList.contains('playing')) return; leaveGame(); setStatus(e.type==='unavailable-id'?'Bu kod kullanımda, tekrar dene.':'Sunucu hatası ('+e.type+'). Tekrar dene.'); });
 }
 function joinRoom(code){
   isHost=false; roomCode=code;
+  setStatus('Bağlanıyor…');
   peer=new Peer();
   peer.on('open',id=>{
     myId=id;
@@ -320,7 +325,8 @@ function joinRoom(code){
     conn.on('close',()=>setStatus('Bağlantı koptu. Sayfayı yenileyip tekrar dene.'));
     conn.on('error',()=>setStatus('Bağlantı hatası.'));
   });
-  peer.on('error',e=>setStatus(e.type==='peer-unavailable'?'Oda bulunamadı.':'Hata: '+e.type));
+  const myPeer=peer;
+  peer.on('error',e=>{ if(peer!==myPeer||document.body.classList.contains('playing')) return; leaveGame(); setStatus(e.type==='peer-unavailable'?'Oda bulunamadı. Oda kapanmış olabilir.':'Sunucu hatası ('+e.type+'). Tekrar dene.'); });
 }
 // Sayfayı önbelleği atlayarak yeniden yükle (yeni adres = taze sayfa)
 function reloadGame(){ location.href=location.pathname+'?v='+Date.now(); }
@@ -342,56 +348,28 @@ function leaveGame(){
   if(recOn) toggleRec();
   document.body.classList.remove('playing');
 }
-// ---------- Aynı ağdaki oyunlar ----------
-// Tarayıcı yerel ağı tarayamaz. Aynı modeme bağlı cihazlar internete aynı dış adresle çıkar (IPv6'da aynı önekle);
-// bu adres oyunun zaten kullandığı STUN sunucusundan öğrenilir ve kısa bir "ağ kimliği"ne çevrilir.
-// Oda kuran her ağ kimliği için "szlan-<kimlik>-<1..6>" adlı bir işaret açar. Lobideki cihaz bu adreslere
-// "tarama" isteği gönderir; işaret, oda bilgisini EŞLEŞTİRME SUNUCUSU üzerinden geri yollar.
-// Böylece cihazlar arası doğrudan bağlantı kurulamasa bile oda listede görünür.
-const LAN_SLOTS=6;
-let hostName='', beacons=[], netKeys=null, netKey=null, netKeyP=null, scanPeer=null, scanning=false, lanMsg='Aranıyor…';
-const lanRooms=new Map(), lanDiag={probes:0,replies:0,scans:0,v:''};
-function getPublicIPs(){
-  return new Promise(res=>{
-    let pc, done=false; const v4=new Set(), v6=new Set();
-    const fin=()=>{ if(done) return; done=true; try{pc.close();}catch(e){} res([...v4].map(x=>'4:'+x).concat([...v6].map(x=>'6:'+x))); };
-    try{ pc=new RTCPeerConnection({iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']}]}); }catch(e){ return res([]); }
-    pc.onicecandidate=e=>{
-      if(!e.candidate){ fin(); return; }
-      const m=/ ([0-9a-fA-F:.]+) \d+ typ srflx/.exec(e.candidate.candidate||''); if(!m) return;
-      if(m[1].includes('.')) v4.add(m[1]);                                    // IPv4: modemin dış adresi
-      else v6.add(m[1].split(':').slice(0,4).join(':').toLowerCase());        // IPv6: ağın ortak öneki (/64)
-      if(v4.size&&v6.size) fin();
-    };
-    try{ pc.createDataChannel('x'); pc.createOffer().then(o=>pc.setLocalDescription(o)).catch(fin); }catch(e){ fin(); }
-    setTimeout(fin,3500);
-  });
-}
-function hashKey(s){ let h=0x811c9dc5; for(let i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,0x01000193)>>>0; } return h.toString(36); }
-function ensureNetKey(){
-  if(!netKeyP) netKeyP=getPublicIPs().then(ips=>{
-    netKeys=[...new Set(ips.map(hashKey))]; netKey=netKeys[0]||null;
-    lanDiag.v=ips.map(x=>'IPv'+x[0]).join('+');
-    if(!netKey) lanMsg='Ağ bilgisi alınamadı. Oda koduyla katılabilirsin.';
-    return netKey;
-  });
-  return netKeyP;
-}
+// ---------- Açık oyunlar listesi ----------
+// Ölçüm: bu bağlantıda dış IP her bağlantıda değişiyor (operatör ortak adres havuzu), Safari yerel IP'yi gizliyor.
+// Bu yüzden ağ ayrımı yapılmaz: oda kuran "szroom-1..12" yuvalarından boş olanı alır, lobidekiler hepsini yoklar.
+// Oda bilgisi eşleştirme sunucusu üzerinden gider (bağlantı metadata'sı); cihazlar arası doğrudan bağlantı gerekmez.
+const ROOM_SLOTS=12;
+let hostName='', beacons=[], scanPeer=null, scanning=false;
+const lanRooms=new Map(), lanDiag={probes:0,replies:0,scans:0};
 function roomInfo(){ return {t:'info',code:roomCode,name:hostName,n:players.size,max:10}; }
-function startBeacon(key,slot){
-  if(slot>LAN_SLOTS||!isHost) return;
-  const b=new Peer('szlan-'+key+'-'+slot);
-  b.on('open',()=>{ if(!isHost){ try{b.destroy();}catch(e){} return; } beacons.push(b); });
-  b.on('error',e=>{ if(e.type==='unavailable-id'){ try{b.destroy();}catch(_){} startBeacon(key,slot+1); } });
+function startBeacon(slot){
+  if(slot>ROOM_SLOTS||!isHost) return;
+  const b=new Peer('szroom-'+slot);
+  b.on('open',()=>{ if(!isHost||beacons.length){ try{b.destroy();}catch(e){} return; } beacons.push(b); });
+  b.on('error',e=>{ if(e.type==='unavailable-id'){ try{b.destroy();}catch(_){} startBeacon(slot+1); } });
   b.on('connection',c=>{
-    if(c.metadata&&c.metadata.t==='scan'){            // yanıt eşleştirme sunucusu üzerinden (doğrudan bağlantı gerekmez)
+    if(c.metadata&&c.metadata.t==='scan'){
       try{ const r=b.connect(c.peer,{metadata:roomInfo()}); setTimeout(()=>{ try{r.close();}catch(e){} },3000); }catch(e){}
     }
-    c.on('open',()=>{ try{ c.send(roomInfo()); }catch(e){} });   // doğrudan bağlantı da kurulursa ek yol
+    c.on('open',()=>{ try{ c.send(roomInfo()); }catch(e){} });
     setTimeout(()=>{ try{c.close();}catch(e){} },3000);
   });
 }
-function startBeacons(){ ensureNetKey().then(()=>{ if(isHost&&peer) for(const k of netKeys||[]) startBeacon(k,1); }); }
+function startBeacons(){ if(isHost&&peer) startBeacon(1); }
 function addLanRoom(d){
   if(!d||d.t!=='info'||!d.code) return;
   const code=String(d.code).slice(0,4); if(!lanRooms.has(code)) lanDiag.replies++;
@@ -401,37 +379,32 @@ function addLanRoom(d){
 function scanLan(){
   if(document.body.classList.contains('playing')||scanning) return;
   scanning=true;
-  ensureNetKey().then(()=>{
-    if(!netKeys||!netKeys.length){ scanning=false; renderLan(); return; }
-    const go=()=>{
-      lanDiag.scans++;
-      for(const k of netKeys) for(let n=1;n<=LAN_SLOTS;n++){
-        lanDiag.probes++;
-        const c=scanPeer.connect('szlan-'+k+'-'+n,{metadata:{t:'scan'},reliable:true});
-        c.on('data',addLanRoom);
-        setTimeout(()=>{ try{c.close();}catch(e){} },4000);
-      }
-      setTimeout(()=>{ scanning=false; renderLan(); },4200);
-    };
-    if(scanPeer&&!scanPeer.destroyed&&!scanPeer.disconnected&&scanPeer.open) go();
-    else{
-      try{ if(scanPeer) scanPeer.destroy(); }catch(e){}
-      scanPeer=new Peer();
-      scanPeer.on('error',()=>{});                 // olmayan adresler "peer-unavailable" verir: normal
-      scanPeer.on('connection',c=>{ addLanRoom(c.metadata); setTimeout(()=>{ try{c.close();}catch(e){} },100); });
-      scanPeer.on('open',go);
-      setTimeout(()=>{ if(scanning&&scanPeer&&!scanPeer.open) scanning=false; },6000);
+  const go=()=>{
+    lanDiag.scans++;
+    for(let n=1;n<=ROOM_SLOTS;n++){
+      lanDiag.probes++;
+      const c=scanPeer.connect('szroom-'+n,{metadata:{t:'scan'},reliable:true});
+      c.on('data',addLanRoom);
+      setTimeout(()=>{ try{c.close();}catch(e){} },4000);
     }
-  });
+    setTimeout(()=>{ scanning=false; renderLan(); },4200);
+  };
+  if(scanPeer&&!scanPeer.destroyed&&!scanPeer.disconnected&&scanPeer.open) go();
+  else{
+    try{ if(scanPeer) scanPeer.destroy(); }catch(e){}
+    scanPeer=new Peer();
+    scanPeer.on('error',()=>{});                 // boş yuvalar "peer-unavailable" verir: normal
+    scanPeer.on('connection',c=>{ addLanRoom(c.metadata); setTimeout(()=>{ try{c.close();}catch(e){} },100); });
+    scanPeer.on('open',go);
+    setTimeout(()=>{ if(scanning&&scanPeer&&!scanPeer.open){ scanning=false; renderLan(); } },6000);
+  }
 }
 function renderLan(){
   const el=document.getElementById('lanList'), t=now();
   for(const [k,r] of lanRooms) if(t-r.seen>12) lanRooms.delete(k);
-  document.getElementById('lanDiag').textContent=netKeys
-    ? (netKeys.length?`Ağ kimliği: ${netKeys.join(' / ')} (${lanDiag.v}) · tarama ${lanDiag.scans}`:'Ağ kimliği alınamadı')
-    : 'Ağ kimliği aranıyor…';
-  if(netKeys&&!netKeys.length){ el.textContent=lanMsg; return; }
-  if(!lanRooms.size){ el.textContent='Bu ağda kurulmuş oyun yok. Aranıyor…'; return; }
+  const online=scanPeer&&scanPeer.open;
+  document.getElementById('lanDiag').textContent=online?`Sunucuya bağlı · tarama ${lanDiag.scans}`:(lanDiag.scans?`Sunucu bağlantısı yok · tarama ${lanDiag.scans}`:'Sunucuya bağlanılıyor…');
+  if(!lanRooms.size){ el.textContent='Açık oyun yok. Aranıyor…'; return; }
   el.textContent='';
   for(const r of lanRooms.values()){
     const row=document.createElement('div'); row.className='lanRow';
@@ -442,8 +415,7 @@ function renderLan(){
   }
 }
 scanLan(); setInterval(scanLan,5000);
-// Oyun içi göstergesi: bu oda aynı ağdaki menülerde görünüyor mu
-function lanTag(){ if(!isHost) return ''; if(beacons.length) return ' · ağda görünür ✓ ('+(netKeys||[]).join('/')+')'; return netKeys&&!netKeys.length?' · ağ kimliği yok':' · ağa açılıyor…'; }
+function lanTag(){ if(!isHost) return ''; return beacons.length?' · listede görünür ✓':' · listeye ekleniyor…'; }
 
 document.getElementById('create').onclick=()=>{ if(!peer) createRoom(); };
 document.getElementById('join').onclick=()=>{

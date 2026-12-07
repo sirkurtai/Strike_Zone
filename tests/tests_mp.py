@@ -34,9 +34,9 @@ with sync_playwright() as p:
     # 1) Oda kurulunca aynı ağdaki lobi görür, başka ağ görmez
     A.click('#create'); A.wait_for_timeout(300); code=st(A)['roomCode']
     seen=wait_until(lambda: code in lan_codes(B),9000,250,B)
-    check('Aynı ağdaki lobide oda görünür',bool(seen),f"A odası {code}; B listesi {lan_codes(B)}; ağ anahtarı A={st(A)['netKey']} B={st(B)['netKey']}")
-    C.wait_for_timeout(1500)
-    check('Başka ağdaki lobide görünmez',code not in lan_codes(C),f"C listesi {lan_codes(C)} (anahtar {st(C)['netKey']})")
+    check('Lobide açık oda görünür',bool(seen),f"A odası {code}; B listesi {lan_codes(B)}")
+    vc=wait_until(lambda: code in lan_codes(C),9000,250,C)
+    check('Dış IP farklı/değişken olsa da oda görünür (operatör adres havuzu)',bool(vc),f"C (farklı dış IP) listesi {lan_codes(C)}")
     row=B.locator('.lanRow').first.inner_text().replace('\n',' | ')
     check('Liste satırı: kuran + oyuncu sayısı + Katıl',('Ahmet' in row and '1/10' in row and 'Katıl' in row),row)
     # 2) Katıl düğmesi
@@ -105,8 +105,8 @@ with sync_playwright() as p:
     gone=wait_until(lambda: code2 not in lan_codes(B2),16000,500,B2)
     check('Kapanan oda listeden düşer',bool(gone) and code in lan_codes(B2),f"liste {lan_codes(B2)}")
     # 8) Gerçekçi arızalar
-    check('Oda kuranda "ağda görünür" göstergesi',('ağda görünür' in st(A)['lanTag']),st(A)['lanTag'])
-    check('Lobide ağ kimliği teşhis satırı',('Ağ kimliği:' in st(B)['diag']),st(B)['diag'])
+    check('Oda kuranda "listede görünür" göstergesi',('listede görünür' in st(A)['lanTag']),st(A)['lanTag'])
+    check('Lobide sunucu durumu satırı',('Sunucuya bağlı' in st(B)['diag']),st(B)['diag'])
     E=mk('Ece','198.51.100.10','window.__noP2P=true')
     vis=wait_until(lambda: code in lan_codes(E),9000,250,E)
     check('Doğrudan bağlantı ENGELLİYKEN oda yine listede görünür',bool(vis),f"E listesi {lan_codes(E)} (eşleştirme sunucusu üzerinden)")
@@ -116,7 +116,14 @@ with sync_playwright() as p:
     H=mk('Hakan','198.51.100.20','window.__fakeIP6="2001:db8:aa:bb:1111:2222:3333:4444"'); H.wait_for_timeout(200); H.click('#create'); H.wait_for_timeout(300); code3=st(H)['roomCode']
     G=mk('Gizem','none','window.__fakeIP6="2001:db8:aa:bb:9999:8888:7777:6666"')
     v6=wait_until(lambda: code3 in lan_codes(G),9000,250,G)
-    check('Karışık IPv4/IPv6: yalnız IPv6 öğrenen cihaz da odayı görür',bool(v6),f"G (yalnız IPv6) listesi {lan_codes(G)}; H kimlikleri {st(H)['netKeys']}, G kimlikleri {st(G)['netKeys']}")
+    check('Yalnız IPv6 ağındaki cihaz da odayı görür',bool(v6),f"G listesi {lan_codes(G)}")
+    # Başarısız katılmadan sonra tuşlar ölü kalmamalı
+    F=mk('Fatih','192.0.2.5'); F.wait_for_timeout(300)
+    F.fill('#code','ZZZZ'); F.click('#join'); F.wait_for_timeout(600); s_fail=st(F)['status']
+    ok2=wait_until(lambda: code in lan_codes(F),9000,250,F)
+    F.locator(f'.lanRow button[data-code="{code}"]').click()
+    joined=wait_until(lambda: st(F)['playing'],5000,150,F)
+    check('Başarısız katılmadan sonra Katıl yine çalışır',('bulunamadı' in s_fail) and bool(joined),f"önce: '{s_fail}', sonra listeden katıldı={bool(joined)}")
     check('Sayfa hatası yok',not errs,'; '.join(errs[:3]) or 'yok')
     b.close()
 print(f"\nSONUÇ: {sum(results)}/{len(results)} geçti")

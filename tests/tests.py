@@ -119,7 +119,13 @@ def t_version(page,T,navs):
     page.evaluate("localStorage.setItem('sz_ver','1.9')"); page.reload(); page.wait_for_timeout(300); c=page.evaluate("document.getElementById('ver').textContent")
     vis=page.locator('#ver').is_visible()
     return vis and '(yeni)' in a and '(yeni)' not in b and '(yeni)' in c, f"ilk açılış '{a.strip()}', tekrar '{b.strip()}', eski sürümden gelince '{c.strip()}', görünür={vis}"
-ALL=[('Ana menüde sürüm',t_version),('Oda kur',t_create),('REC iki dokunuş',t_rec_tap),('REC + joystick basılı',t_rec_with_joy),('REC + nişan parmağı basılı',t_rec_with_fire),
+def t_edge_zones(page,T,navs):
+    # iOS kenar hareketleri (Denetim Merkezi sağ üst köşe, üst kenar, yan kenarlarda geri/ileri kaydırma) tuşları geciktirir
+    rs=[page.locator(s).bounding_box() for s in ['#tbRec','#tbReload','#tbExit']]
+    top=min(r['y'] for r in rs); right=min(W-(r['x']+r['width']) for r in rs)
+    return top>=40 and right>=40, f"tuşların üst kenara uzaklığı {top:.0f}px, sağ kenara {right:.0f}px (en az 40)"
+W=737
+ALL=[('Ana menüde sürüm',t_version),('Oda kur',t_create),('Tuşlar iOS kenar bölgelerinden uzak',t_edge_zones),('REC iki dokunuş',t_rec_tap),('REC + joystick basılı',t_rec_with_joy),('REC + nişan parmağı basılı',t_rec_with_fire),
  ('Tuşun dışına yakın dokunma',t_near_miss),('REC tuşunun her noktası',t_all_btn_hits),('Joystick',t_joystick),('Nişan orantılı, sınırsız, durunca durur',t_aim_prop),
  ('Ateş: hafif / sert / gevşet',t_fire_cycle),('Ateş: hareketsiz sert basış',t_hold_still),('Ateş: ilk dokunuş belirlememeli',t_first_hard),
  ('Ateş: yürümeden ve yürürken',t_fire_walk),('Bilgi kesintisinde takılmama',t_stall),('Sağda ikinci parmakla bakış',t_second_look),
