@@ -102,6 +102,7 @@ let players=new Map(), shots=[], feed=[], scores={O:0,B:0}, phase='play', phaseE
 let myYaw=0, myPitch=0, fireTouch=false, mouseFire=false;
 const keys={};
 let joyId=null,joyX0=0,joyY0=0,joyX=0,joyY=0, aimId=null,aimX=0,aimY=0, fireId=null,fireX=0,fireY=0;
+let fireBase=0, fireNow=0, forceMin=0, forceMax=0, fireHeldSince=0, forceUnsupported=false, notice='';
 
 const now=()=>performance.now()/1000;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -264,7 +265,10 @@ uic.addEventListener('touchstart',e=>{
   e.preventDefault();
   for(const t of e.changedTouches){
     const fb=fireBtn();
-    if(fireId===null&&Math.hypot(t.clientX-fb.x,t.clientY-fb.y)<fb.r+12){fireId=t.identifier; fireTouch=true; fireX=t.clientX; fireY=t.clientY;}
+    if(fireId===null&&Math.hypot(t.clientX-fb.x,t.clientY-fb.y)<fb.r+12){
+      fireId=t.identifier; fireX=t.clientX; fireY=t.clientY;
+      fireBase=fireNow=t.force||0; forceMin=forceMax=fireBase; fireHeldSince=now();
+    }
     else if(joyId===null&&t.clientX<W*0.45){joyId=t.identifier; joyX0=joyX=t.clientX; joyY0=joyY=t.clientY;}
     else if(aimId===null){aimId=t.identifier; aimX=t.clientX; aimY=t.clientY;}
   }
@@ -283,6 +287,7 @@ uic.addEventListener('touchmove',e=>{
       myYaw-=(t.clientX-fireX)*0.006;
       myPitch=clamp(myPitch-(t.clientY-fireY)*0.006,-1.3,1.3);
       fireX=t.clientX; fireY=t.clientY;
+      fireNow=t.force||0; forceMin=Math.min(forceMin,fireNow); forceMax=Math.max(forceMax,fireNow);
     }
   }
 },{passive:false});
@@ -290,8 +295,14 @@ function endTouch(e){
   for(const t of e.changedTouches){
     if(t.identifier===joyId) joyId=null;
     if(t.identifier===aimId) aimId=null;
-    if(t.identifier===fireId){fireId=null; fireTouch=false;}
+    if(t.identifier===fireId){fireId=null; fireTouch=false; fireNow=0;}
   }
+}
+// Basınç ile ateş: düğmeye normalden sert bastığında ateş eder
+function firePressed(){
+  if(fireId===null) return false;
+  if(forceUnsupported) return true;              // basınç yoksa basılı tutmak ateş eder
+  return fireNow>=0.6 || fireNow-fireBase>=0.25;
 }
 uic.addEventListener('touchend',endTouch);
 uic.addEventListener('touchcancel',endTouch);
@@ -307,7 +318,14 @@ function readInput(){
   return {x,y};
 }
 setInterval(()=>{
-  const i=readInput(), f=fireTouch||mouseFire||!!keys.Space;
+  const i=readInput();
+  // Cihaz basınç bildirmiyorsa (değer hep 0) iki saniye sonra basılı tutma moduna geç
+  if(fireId!==null&&!forceUnsupported&&now()-fireHeldSince>2&&forceMax===0){
+    forceUnsupported=true;
+    notice='Bu cihaz basınç algılamıyor: ATEŞ düğmesini basılı tutmak ateş ettirir.';
+  }
+  fireTouch=firePressed();
+  const f=fireTouch||mouseFire||!!keys.Space;
   if(isHost){
     const p=players.get(myId);
     if(p){p.mx=i.x; p.my=i.y; p.yaw=myYaw; p.pitch=myPitch; p.fire=f;}
@@ -409,6 +427,7 @@ function drawUI(){
     uctx.arc(joyX0+clamp(joyX-joyX0,-50,50),joyY0+clamp(joyY-joyY0,-50,50),22,0,Math.PI*2);
     uctx.fillStyle='rgba(255,255,255,0.3)'; uctx.fill();
   }
+  if(notice){uctx.textAlign='center'; uctx.fillStyle='#f6c343'; uctx.font='13px system-ui'; uctx.fillText(notice,W/2,H*0.3);}
   const fb=fireBtn();
   uctx.beginPath(); uctx.arc(fb.x,fb.y,fb.r,0,Math.PI*2);
   uctx.fillStyle=(fireTouch||mouseFire)?'rgba(255,90,90,0.5)':'rgba(255,255,255,0.15)'; uctx.fill();
