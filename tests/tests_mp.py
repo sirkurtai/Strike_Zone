@@ -98,10 +98,10 @@ with sync_playwright() as p:
     both=wait_until(lambda: code in lan_codes(B2) and code2 in lan_codes(B2),9000,250,B2)
     check('Aynı ağda iki oda birlikte listelenir',bool(both),f"liste {lan_codes(B2)} (beklenen {code}, {code2})")
     # 7) Ayrılınca liste güncellenir
-    bx,by=center(B,'#tbExit'); T=Touch(B,ctx.new_cdp_session(B)); T.tap(1,bx,by); B.wait_for_timeout(300)
+    T=Touch(B,ctx.new_cdp_session(B)); mx,my=center(B,'#tbMenu'); T.tap(1,mx,my); B.wait_for_timeout(200); ex,ey=center(B,'#mExit'); T.tap(1,ex,ey); B.wait_for_timeout(300)
     back=wait_until(lambda: (not st(B)['playing']) and st(A)['n']==1,4000,150,B)
     check('Oyuncu çıkınca menüye döner, oda 1 kişiye iner',bool(back),f"B menüde={not st(B)['playing']}, A oyuncu sayısı={st(A)['n']}")
-    D.evaluate("window.__t") ; Dt=Touch(D,ctx.new_cdp_session(D)); dx,dy=center(D,'#tbExit'); Dt.tap(1,dx,dy)
+    Dt=Touch(D,ctx.new_cdp_session(D)); mx,my=center(D,'#tbMenu'); Dt.tap(1,mx,my); D.wait_for_timeout(200); dx,dy=center(D,'#mExit'); Dt.tap(1,dx,dy)
     gone=wait_until(lambda: code2 not in lan_codes(B2),16000,500,B2)
     check('Kapanan oda listeden düşer',bool(gone) and code in lan_codes(B2),f"liste {lan_codes(B2)}")
     # 8) Gerçekçi arızalar

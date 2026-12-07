@@ -48,16 +48,53 @@ body.playing #lobby{display:none}
 body.playing #cross{display:block}
 #cross{display:none}
 @media (orientation:portrait){body.playing #rotate{display:flex}}
-#topbar{position:fixed;right:56px;top:48px;z-index:6;display:none;gap:10px;pointer-events:none}
-body.playing #topbar{display:flex}
-#topbar button{pointer-events:none;min-width:56px;height:48px;padding:0 10px;border:1px solid rgba(255,255,255,.5);border-radius:10px;background:rgba(0,0,0,.5);color:#fff;font:bold 18px system-ui;touch-action:manipulation}
-#topbar button#tbRec{font-size:13px}
-#recbar{position:fixed;right:56px;top:106px;z-index:6;display:none;gap:10px;pointer-events:none}
-body.playing.rec #recbar{display:flex}
-#recbar button{pointer-events:none;min-width:56px;height:40px;padding:0 10px;border:1px solid rgba(255,255,255,.5);border-radius:10px;background:rgba(0,0,0,.5);color:#fff;font:bold 13px system-ui}
-#recbar button.press{background:rgba(255,255,255,.45)!important}
-#topbar button#tbRec.on{background:rgba(220,40,40,.85)}
+/* ☰ menü tuşu: iOS kenar hareketlerinden uzak (Denetim Merkezi sağ üst, Bildirim üst kenar, geri kaydırma sol kenar) */
+#topbar{position:fixed;left:28px;top:96px;z-index:6;display:none;pointer-events:none}
+body.playing #topbar{display:block}
+#topbar button{pointer-events:none;width:54px;height:46px;border:1px solid rgba(255,255,255,.6);border-radius:12px;background:rgba(0,0,0,.5);color:#fff;font:bold 22px system-ui}
 #topbar button.press{background:rgba(255,255,255,.45)!important}
+#recDot{position:fixed;left:90px;top:110px;z-index:6;display:none;color:#ff5a5a;font:bold 13px system-ui;pointer-events:none}
+body.playing.rec #recDot{display:block}
+/* Menü ve ayarlar: ekranın ortasında büyük düğmeler */
+.overlay{position:fixed;inset:0;z-index:8;display:none;background:rgba(10,12,16,.84);overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding:10px}
+.overlay.open{display:flex}
+.panel{margin:auto;background:#1d2129;border:1px solid #2c323c;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:9px;width:300px;color:#eee}
+.panel h2{font-size:18px;text-align:center;margin-bottom:2px}
+.panel button{padding:12px;font-size:16px;border:0;border-radius:9px;background:#3a3f48;color:#fff;font-weight:700}
+.panel button.pri{background:#2f7de1}
+.panel button.danger{background:#a83a3a}
+.panel .row2{display:flex;gap:8px}
+.panel .row2 button{flex:1}
+#settings .panel{width:min(640px,96vw)}
+.cgrid{display:flex;flex-direction:column;gap:10px}
+.cleft,.cright{display:flex;flex-direction:column;gap:8px}
+#calPad{height:150px;border:2px dashed #4b5563;border-radius:12px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:15px;color:#9aa4b2;padding:8px;touch-action:none}
+#calPad.down{border-color:#9aa4b2;background:#262b34}
+#calPad.fire{border-color:#ff5a5a;background:#4a1f1f;color:#fff}
+#calMeter{position:relative;height:14px;background:#262b34;border-radius:7px;overflow:hidden}
+#calBar{position:absolute;left:0;top:0;bottom:0;width:0;background:#3ddc84}
+#calThr{position:absolute;top:0;bottom:0;width:3px;background:#ff5a5a}
+#calLive,#calStep,.hint{font-size:13px;color:#9aa4b2}
+#calStep{color:#cfd6e0;font-size:14px;min-height:38px}
+.stepper{display:flex;align-items:center;gap:8px}
+.stepper span{flex:1;text-align:center;font-size:15px;font-weight:700}
+.stepper button{width:46px;padding:9px 0}
+.slabel{font-size:13px;color:#9aa4b2;margin-top:2px}
+.shead{display:flex;align-items:center;gap:8px}
+.shead h2{flex:1;text-align:left}
+.shead button{padding:9px 12px;font-size:14px}
+@media (orientation:landscape) and (max-height:500px){
+  #menu .panel{width:min(480px,96vw);display:grid;grid-template-columns:1fr 1fr}
+  #menu .panel h2{grid-column:1/-1}
+  .cgrid{flex-direction:row}.cleft,.cright{flex:1}
+  #settings .panel{padding:10px;gap:6px}
+  .cleft,.cright{gap:6px}
+  #calPad{height:150px}
+  #calStep{min-height:0;font-size:13px}
+  #calStart{padding:9px}
+  .stepper button{padding:6px 0}
+  .slabel{margin-top:0}
+}
 /* Yatay ekran: iki sütun; alçak ekranda sıkıştır (genel kurallardan sonra gelmeli) */
 @media (orientation:landscape){#lobby .wrap{flex-direction:row;align-items:center;gap:28px}}
 @media (orientation:landscape) and (max-height:430px){#lobby h1{font-size:24px}#lobby input{padding:8px;font-size:16px}#lobby button{padding:9px;font-size:16px}#lobby button.small{padding:7px;font-size:14px}#lobby .col{gap:7px}#status{min-height:16px;font-size:13px}#ver{margin-bottom:0}}
@@ -74,7 +111,7 @@ body.playing.rec #recbar{display:flex}
     <input id="name" placeholder="Adın" maxlength="12" value="Oyuncu">
     <button id="create">Oda Kur</button>
     <div class="row"><input id="code" placeholder="Oda kodu" maxlength="4" autocapitalize="characters"><button id="join" class="alt">Katıl</button></div>
-    <button id="reload" class="alt small">Sayfayı Yenile</button>
+    <div class="row"><button id="settingsBtn" class="alt small">Ayarlar</button><button id="reload" class="alt small">Sayfayı Yenile</button></div>
     <div id="status"></div>
   </div>
   <div class="col" id="lanBox">
@@ -84,10 +121,36 @@ body.playing.rec #recbar{display:flex}
   </div>
 </div></div>
 <div id="rotate">Telefonu yatay çevirin</div>
-<div id="recbar"><button id="tbCopy">KOPYALA</button><button id="tbClear">SİL</button></div>
-<div id="topbar">
-  <button id="tbRec">REC</button><button id="tbReload">↻</button><button id="tbExit">✕</button>
-</div>
+<div id="topbar"><button id="tbMenu">☰</button></div>
+<div id="recDot">● REC</div>
+<div id="menu" class="overlay"><div class="panel">
+  <h2>Menü</h2>
+  <button id="mResume" class="pri">Oyuna dön</button>
+  <button id="mRec">Kayıt başlat</button>
+  <button id="mCopy">Kaydı kopyala</button>
+  <button id="mClear">Kaydı sil</button>
+  <button id="mSettings">Ayarlar / kalibrasyon</button>
+  <button id="mReload">Sayfayı yenile</button>
+  <button id="mExit" class="danger">Ana menüye dön</button>
+</div></div>
+<div id="settings" class="overlay"><div class="panel">
+  <div class="shead"><h2>Ayarlar</h2><button id="setDefault">Varsayılan</button><button id="setClose" class="pri">Kaydet ✓</button></div>
+  <div class="cgrid">
+    <div class="cleft">
+      <div id="calPad"><span id="calPadTxt">Kalibrasyon için parmağını buraya koy</span></div>
+      <div id="calMeter"><div id="calBar"></div><div id="calThr"></div></div>
+      <div id="calLive">temas genişliği: –</div>
+    </div>
+    <div class="cright">
+      <div id="calStep">Kalibrasyon, parmağının normal ve sert basışını ölçüp ateş eşiğini sana göre ayarlar.</div>
+      <button id="calStart" class="pri">Kalibrasyonu başlat</button>
+      <div class="slabel">Ateş için gereken basış</div>
+      <div class="stepper"><button id="fireMinus">−</button><span id="fireVal"></span><button id="firePlus">+</button></div>
+      <div class="slabel">Nişan hızı</div>
+      <div class="stepper"><button id="aimMinus">−</button><span id="aimVal"></span><button id="aimPlus">+</button></div>
+    </div>
+  </div>
+</div></div>
 <div id="dbg" style="display:none;position:fixed;left:50%;transform:translateX(-50%);top:62px;z-index:4;width:max-content;max-width:44vw;background:rgba(0,0,0,.72);border-radius:8px;padding:6px;font:10px ui-monospace,monospace;color:#fff;pointer-events:none">
   <div id="dbgText" style="white-space:pre-wrap"></div>
   <textarea id="dbgOut" readonly style="display:none;pointer-events:auto;min-width:240px;width:100%;height:80px;margin-top:5px;font:9px monospace;-webkit-user-select:text;user-select:text"></textarea>
@@ -115,13 +178,14 @@ const HEAD_Y=1.62, HEAD_R=0.16, BODY_R=0.28, BODY_TOP=1.47, DMG_HEAD=100, STEP_S
 const R=0.3, EYE=1.6, SPEED=4, FIRE_GAP=0.15, DMG=34, HP=100, RESPAWN=3, WIN=20, RESET=6, WALL_H=2.5;
 const TEAM_NAME={O:'Turuncu',B:'Mavi'}, TEAM_COLOR={O:0xf08a24,B:0x3d8bfd}, TEAM_CSS={O:'#f08a24',B:'#3d8bfd'};
 const ALPHA='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const VERSION='2.4';
+const VERSION='2.5';
 
 // Ana menüde sürüm: bu cihazda bu sürüm ilk kez açılıyorsa "(yeni)" yazar
 (function(){
   let seen=null; try{ seen=localStorage.getItem('sz_ver'); }catch(e){}
   const el=document.getElementById('ver');
-  el.textContent='v'+VERSION+' ';
+  const app=navigator.standalone||matchMedia('(display-mode: standalone)').matches;
+  el.textContent='v'+VERSION+(app?' · ana ekran uygulaması':'')+' ';
   if(seen!==VERSION){ const b=document.createElement('b'); b.textContent='(yeni)'; el.appendChild(b); }
   try{ localStorage.setItem('sz_ver',VERSION); }catch(e){}
 })();
@@ -165,10 +229,16 @@ let joyId=null,joyX0=0,joyY0=0,joyX=0,joyY=0, aimId=null,aimX=0,aimY=0, fireId=n
 const FIRE_R=30;
 function touchSize(t){return Math.max(t.radiusX||0,t.radiusY||0);}
 // Ateş = sağ parmağın canlı temas genişliği (Pointer Events). iPhone basınç vermiyor; genişlik ~48 hafif, ~73 orta, ~97 sert.
-const PTR_FIRE=85;       // bu genişlik ve üstü = sert basış
+// Ateş eşiği (temas genişliği). iPhone genişliği basamaklı bildirir: ~49, 73, 97, 121, 146.
+// Eşik seçenekleri basamakların ortasındadır; en düşük seçenek (30) her dokunuşu ateş sayar.
+const FIRE_LEVELS=[[30,'Dokunmak yeter'],[60,'Hafif'],[85,'Orta'],[109,'Sert'],[133,'Çok sert']];
+const CFG_DEF={fire:85,aim:1};
+let cfg={...CFG_DEF};
+try{ const c=JSON.parse(localStorage.getItem('sz_cfg')||'{}'); if(FIRE_LEVELS.some(l=>l[0]===c.fire)) cfg.fire=c.fire; if(c.aim>=0.4&&c.aim<=2.01) cfg.aim=Math.round(c.aim*10)/10; }catch(e){}
+let PTR_FIRE=cfg.fire, AIM_MUL=cfg.aim;   // bu genişlik ve üstü = sert basış
 const PTR_STALL=0.25;    // parmak hareket ederken bu kadar süre genişlik bilgisi gelmezse bilgi bayat sayılır → ateş durur
 const PTR_SILENT=0.8;    // parmak hareketsizken son sert-basış bilgisi en fazla bu kadar geçerli
-const AIM_YAW=0.0142, AIM_PITCH=0.0079, AIM_R=120;   // nişan: piksel başına dönüş (sınırsız, orantılı); AIM_R yalnızca görsel çember
+const AIM_YAW=0.0142, AIM_PITCH=0.0079, AIM_R=120;   // (oyuncunun nişan hızı ayarıyla çarpılır)   // nişan: piksel başına dönüş (sınırsız, orantılı); AIM_R yalnızca görsel çember
 let lastPtrKey='', lastRecKey={};
 let fireX0=0, fireY0=0, fireLastMove=0, ptrLastEvt=0, lastPX=-1, lastPY=-1, lastPS=-1;
 let ptrId=null, ptrW=0, ptrH=0, ptrP=0, ptrFire=false, ptrMaxS=0, ptrSeen=0;
@@ -346,6 +416,7 @@ function leaveGame(){
   if(document.pointerLockElement) document.exitPointerLock();
   hudMsg=''; document.getElementById('status').textContent='';
   if(recOn) toggleRec();
+  closeOverlays();
   document.body.classList.remove('playing');
 }
 // ---------- Açık oyunlar listesi ----------
@@ -429,7 +500,7 @@ document.getElementById('join').onclick=()=>{
 // dokunulduğu anda (touchstart) çalışır. Kenara yakın dokunuşlar için 12 px pay vardır.
 const TOP_PAD=12;
 // onEnd: parmak kalkınca çalışır (Safari panoya yazmayı yalnızca bu tür bir dokunuşta izin verir)
-const TOP_BTNS=[['tbCopy',()=>copyLog(),true],['tbClear',()=>clearLog()],['tbRec',()=>toggleRec()],['tbReload',()=>reloadGame()],['tbExit',()=>leaveGame()]];
+const TOP_BTNS=[['tbMenu',()=>openMenu()]];
 const btnTouch=new Map();
 function topBtnAt(x,y){
   if(!document.body.classList.contains('playing')) return null;
@@ -453,7 +524,7 @@ const dbgEl=document.getElementById('dbg'), dbgText=document.getElementById('dbg
 let fireTouchHist=[], curFire=null, fireStarts=0;
 function toggleRec(){
   recOn=!recOn; dbgEl.style.display=recOn?'block':'none';
-  document.getElementById('tbRec').classList.toggle('on',recOn);
+  document.getElementById('mRec').textContent=recOn?'Kaydı durdur':'Kayıt başlat';
   document.body.classList.toggle('rec',recOn); if(!recOn) dbgOut.style.display='none';
   if(recOn&&!recLog.length) recStart=now();
 }
@@ -499,13 +570,96 @@ function updateDbg(){
   dbgText.textContent=s;
 }
 async function copyLog(){
-  if(!recOn) return;
   const txt=recSummary();
   dbgOut.value=txt;
-  try{ await navigator.clipboard.writeText(txt); dbgOut.style.display='none'; notice='Kayıt kopyalandı: sohbete yapıştır.'; setTimeout(()=>{ if(notice.startsWith('Kayıt kopyalandı')) notice=''; },2500); }
-  catch(e){ dbgOut.style.display='block'; dbgOut.focus(); dbgOut.select(); notice='Otomatik kopyalanamadı: paneldeki metne uzun basıp kopyala.'; }
+  try{ await navigator.clipboard.writeText(txt); dbgOut.style.display='none'; flashBtn('mCopy','Kopyalandı ✓'); notice='Kayıt kopyalandı: sohbete yapıştır.'; setTimeout(()=>{ if(notice.startsWith('Kayıt kopyalandı')) notice=''; },2500); }
+  catch(e){ closeOverlays(); if(!recOn) toggleRec(); dbgOut.style.display='block'; dbgOut.focus(); dbgOut.select(); notice='Otomatik kopyalanamadı: paneldeki metne uzun basıp kopyala.'; }
 }
+function flashBtn(id,txt){ const b=document.getElementById(id), o=b.dataset.t||b.textContent; b.dataset.t=o; b.textContent=txt; setTimeout(()=>{ b.textContent=o; },1200); }
 function clearLog(){ recLog=[]; lastRecKey={}; lastPtrKey=''; fireTouchHist=[]; fireStarts=0; for(const k in diag) diag[k]=0; recStart=now(); dbgOut.style.display='none'; }
+
+// ---------- Menü ----------
+const menuEl=document.getElementById('menu'), setEl=document.getElementById('settings');
+function openMenu(){ menuEl.classList.add('open'); }
+function closeOverlays(){ menuEl.classList.remove('open'); if(setEl.classList.contains('open')) closeSettings(); }
+function onTap(id,fn){ document.getElementById(id).addEventListener('click',e=>{ e.preventDefault(); fn(); }); }
+onTap('mResume',()=>closeOverlays());
+onTap('mRec',()=>{ toggleRec(); closeOverlays(); });
+onTap('mCopy',()=>copyLog());
+onTap('mClear',()=>{ clearLog(); flashBtn('mClear','Silindi ✓'); });
+onTap('mSettings',()=>{ menuEl.classList.remove('open'); openSettings(); });
+onTap('mReload',()=>reloadGame());
+onTap('mExit',()=>{ closeOverlays(); leaveGame(); });
+
+// ---------- Ayarlar ve kalibrasyon ----------
+// 1) normal basışla gezdir  2) sert bas  3) sonucu dene. Eşik = normal (%90) ile sert (orta değer) arasında,
+// en yakın basamak ortasına yuvarlanır. Ayarlar bu cihazda saklanır.
+const cal={phase:'idle',normal:[],hard:[],time:0,down:false,w:0,id:null,last:0};
+const CAL_NEED=2.5;
+const $=id=>document.getElementById(id);
+function fireLabel(v){ const l=FIRE_LEVELS.find(x=>x[0]===v); return l?l[1]:String(v); }
+function renderSettings(){
+  $('fireVal').textContent=fireLabel(cfg.fire)+'  ('+cfg.fire+')';
+  $('aimVal').textContent=cfg.aim.toFixed(1)+'×';
+  $('calThr').style.left=Math.min(100,cfg.fire/160*100)+'%';
+}
+function saveCfg(){ PTR_FIRE=cfg.fire; AIM_MUL=cfg.aim; try{ localStorage.setItem('sz_cfg',JSON.stringify(cfg)); }catch(e){} renderSettings(); }
+function stepFire(d){ const i=FIRE_LEVELS.findIndex(l=>l[0]===cfg.fire); cfg.fire=FIRE_LEVELS[clamp(i+d,0,FIRE_LEVELS.length-1)][0]; saveCfg(); }
+function stepAim(d){ cfg.aim=Math.round(clamp(cfg.aim+d,0.4,2)*10)/10; saveCfg(); }
+function openSettings(){ setEl.classList.add('open'); cal.phase='idle'; setCalStep(); renderSettings(); }
+function closeSettings(){ setEl.classList.remove('open'); cal.phase='idle'; cal.down=false; saveCfg(); }
+function setCalStep(msg){
+  const t={idle:'Kalibrasyon, parmağının normal ve sert basışını ölçüp ateş eşiğini sana göre ayarlar.',
+    normal:'1/3 · Parmağını kutuya koy ve NİŞAN ALIR GİBİ normal basarak gezdir.',
+    hard:'2/3 · Şimdi ATEŞ EDER GİBİ sert bas, basılı tutup gezdir.',
+    test:'3/3 · Dene: gezdirirken arada sert bas. Kutu kırmızı = ateş. Beğenmezsen aşağıdan ayarla.'}[cal.phase];
+  $('calStep').textContent=msg||t;
+  $('calStart').textContent=cal.phase==='idle'?'Kalibrasyonu başlat':'Baştan başla';
+  $('calPadTxt').textContent=cal.phase==='normal'?'Normal bas ve gezdir':cal.phase==='hard'?'SERT bas ve gezdir':cal.phase==='test'?'Gezdir, arada sert bas':'Kalibrasyon için parmağını buraya koy';
+}
+function pct(a,q){ const b=[...a].sort((x,y)=>x-y); return b.length?b[Math.min(b.length-1,Math.floor(q*(b.length-1)+0.5))]:0; }
+function finishCal(){
+  const n=pct(cal.normal,0.9), h=pct(cal.hard,0.5);
+  if(!n||!h){ cal.phase='idle'; setCalStep('Bu cihaz temas genişliği bildirmiyor. "Dokunmak yeter" seçeneğini kullanabilirsin.'); return; }
+  if(h<=n){ cal.phase='idle'; setCalStep(`Sert basış ayırt edilemedi (normal ${n.toFixed(0)}, sert ${h.toFixed(0)}). Parmağının düz kısmıyla daha sert basıp tekrar dene.`); return; }
+  const mid=(n+h)/2, cands=FIRE_LEVELS.slice(1).map(l=>l[0]).filter(v=>v>n&&v<=h);
+  cfg.fire=cands.length?cands.reduce((a,v)=>Math.abs(v-mid)<Math.abs(a-mid)?v:a):FIRE_LEVELS[1][0];
+  saveCfg(); cal.phase='test';
+  setCalStep(`3/3 · Ölçüldü: normal ${n.toFixed(0)}, sert ${h.toFixed(0)} → ateş eşiği "${fireLabel(cfg.fire)}". Şimdi dene: gezdirirken sert bas, kutu kırmızı olmalı.`);
+}
+const pad=$('calPad');
+function padSample(e){
+  const w=Math.max(e.width||0,e.height||0); cal.w=w;
+  if(cal.phase==='normal') cal.normal.push(w); else if(cal.phase==='hard') cal.hard.push(w);
+}
+pad.addEventListener('pointerdown',e=>{ if(cal.id!==null) return; cal.id=e.pointerId; cal.down=true; cal.last=now(); ensureAudio(); padSample(e); });
+pad.addEventListener('pointermove',e=>{ if(e.pointerId===cal.id) padSample(e); });
+function padUp(e){ if(e.pointerId===cal.id){ cal.id=null; cal.down=false; cal.w=0; } }
+pad.addEventListener('pointerup',padUp); pad.addEventListener('pointercancel',padUp);
+pad.addEventListener('touchstart',e=>e.preventDefault(),{passive:false});
+pad.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+function calTick(){
+  if(!setEl.classList.contains('open')) return;
+  const t=now();
+  if(cal.down&&(cal.phase==='normal'||cal.phase==='hard')){
+    cal.time+=Math.min(0.1,t-cal.last);
+    if(cal.time>=CAL_NEED){ cal.time=0; if(cal.phase==='normal'){ cal.phase='hard'; cal.down=false; cal.id=null; setCalStep(); } else finishCal(); }
+  }
+  cal.last=t;
+  const firing=cal.down&&cal.w>=cfg.fire;
+  pad.classList.toggle('down',cal.down); pad.classList.toggle('fire',firing&&cal.phase!=='normal'&&cal.phase!=='hard');
+  $('calBar').style.width=Math.min(100,cal.w/160*100)+'%';
+  $('calBar').style.background=firing?'#ff5a5a':'#3ddc84';
+  const prog=(cal.phase==='normal'||cal.phase==='hard')?` · ilerleme %${Math.round(cal.time/CAL_NEED*100)}`:'';
+  $('calLive').textContent=`temas genişliği: ${cal.down?cal.w.toFixed(0):'–'} · eşik ${cfg.fire}${firing?' → ATEŞ':''}${prog}`;
+}
+onTap('calStart',()=>{ cal.phase='normal'; cal.normal=[]; cal.hard=[]; cal.time=0; setCalStep(); });
+onTap('firePlus',()=>stepFire(1)); onTap('fireMinus',()=>stepFire(-1));
+onTap('aimPlus',()=>stepAim(0.1)); onTap('aimMinus',()=>stepAim(-0.1));
+onTap('setDefault',()=>{ cfg={...CFG_DEF}; saveCfg(); });
+onTap('setClose',()=>closeSettings());
+onTap('settingsBtn',()=>openSettings());
+renderSettings();
 
 // ---------- Kontroller ----------
 addEventListener('keydown',e=>{keys[e.code]=true; if(e.code==='Space') e.preventDefault();});
@@ -575,14 +729,14 @@ uic.addEventListener('touchmove',e=>{
   for(const t of e.changedTouches){
     if(t.identifier===joyId){joyX=t.clientX; joyY=t.clientY;}
     else if(t.identifier===aimId){
-      myYaw-=(t.clientX-aimX)*AIM_YAW;
-      myPitch=clamp(myPitch-(t.clientY-aimY)*AIM_PITCH,-1.3,1.3);
+      myYaw-=(t.clientX-aimX)*AIM_YAW*AIM_MUL;
+      myPitch=clamp(myPitch-(t.clientY-aimY)*AIM_PITCH*AIM_MUL,-1.3,1.3);
       aimX=t.clientX; aimY=t.clientY;
     }
     else if(t.identifier===fireId){
       // Nişan: parmağın kat ettiği mesafe kadar döner, parmak durunca durur (sınır yok)
-      myYaw-=(t.clientX-fireX)*AIM_YAW;
-      myPitch=clamp(myPitch-(t.clientY-fireY)*AIM_PITCH,-1.3,1.3);
+      myYaw-=(t.clientX-fireX)*AIM_YAW*AIM_MUL;
+      myPitch=clamp(myPitch-(t.clientY-fireY)*AIM_PITCH*AIM_MUL,-1.3,1.3);
       if(t.clientX!==fireX||t.clientY!==fireY) fireLastMove=now();
       fireX=t.clientX; fireY=t.clientY;
       fireNow=touchSize(t);
@@ -874,7 +1028,14 @@ async function checkUpdate(){
   try{
     const r=await fetch('index.html?check='+Date.now(),{cache:'no-store'});
     const m=(await r.text()).match(/const VERSION='([^']+)'/);
-    if(m&&m[1]!==VERSION) notice='Yeni sürüm ('+m[1]+') yayında: sayfayı yenile';
+    if(m&&m[1]!==VERSION){
+      notice='Yeni sürüm ('+m[1]+') yayında: menüden sayfayı yenile';
+      // Ana menüdeyken kendiliğinden güncelle (aynı sürüm için oturum başına bir kez: önbellek gecikmesinde döngü olmasın)
+      if(!document.body.classList.contains('playing')){
+        let tried=null; try{ tried=sessionStorage.getItem('sz_upd'); }catch(e){}
+        if(tried!==m[1]){ try{ sessionStorage.setItem('sz_upd',m[1]); }catch(e){} location.replace(location.pathname+'?v='+m[1]); }
+      }
+    }
   }catch(e){}
 }
 checkUpdate();
@@ -884,6 +1045,7 @@ function frame(){
   renderWorld();
   drawUI();
   updateDbg();
+  calTick();
 }
 requestAnimationFrame(frame);
 </script>

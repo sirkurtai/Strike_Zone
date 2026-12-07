@@ -8,7 +8,7 @@ window.__t={get:()=>({fireId,fireTouch,ptrFire,ptrId,ptrSeen,myYaw,myPitch,recOn
   shotSeq, playing:document.body.classList.contains('playing'), dbg:getComputedStyle(document.getElementById('dbg')).display,
   n:players.size, viewN:view?view.pl.length:0, myId, roomCode, netKey:(typeof netKey!=='undefined'?netKey:null), lan:[...lanRooms.values()].map(r=>r.code), sfx:{...sfx},
   meshes:[...meshes].map(([id,m])=>({id,x:+m.g.position.x.toFixed(3),z:+m.g.position.z.toFixed(3),vis:m.g.visible,leg:+m.legL.rotation.x.toFixed(3),tag:m.tag.visible,tilt:+m.g.rotation.x.toFixed(3),arm:+m.arms.rotation.x.toFixed(3)})),
-  vm:vm.visible, vmKick, myHitT, netKeys:(typeof netKeys!=='undefined'?netKeys:null), lanTag:(typeof lanTag==='function'?lanTag():''), status:document.getElementById('status').textContent, diag:(document.getElementById('lanDiag')||{}).textContent||''})};
+  vm:vm.visible, vmKick, myHitT, netKeys:(typeof netKeys!=='undefined'?netKeys:null), lanTag:(typeof lanTag==='function'?lanTag():''), status:document.getElementById('status').textContent, diag:(document.getElementById('lanDiag')||{}).textContent||'', menu:document.getElementById('menu')?document.getElementById('menu').classList.contains('open'):null, settings:document.getElementById('settings')?document.getElementById('settings').classList.contains('open'):null, cfg:(typeof cfg!=='undefined'?{...cfg}:null), PTR_FIRE, calStep:(document.getElementById('calStep')||{}).textContent||''})};
 window.__t.host={players:()=>[...players.values()].map(p=>({id:p.id,team:p.team,x:p.x,z:p.z,hp:p.hp,alive:p.alive})),
   place:(id,x,z,yaw,pitch)=>{const p=players.get(id); p.x=x; p.z=z; p.yaw=yaw; p.pitch=pitch; p.alive=true; p.hp=HP;},
   shoot:(id)=>{const p=players.get(id); shoot(p,now());},
