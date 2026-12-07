@@ -66,6 +66,7 @@ const ROWS=MAP.length, COLS=MAP[0].length;
 const R=0.3, EYE=1.6, SPEED=4, FIRE_GAP=0.15, DMG=34, HP=100, RESPAWN=3, WIN=20, RESET=6, WALL_H=2.5;
 const TEAM_NAME={O:'Turuncu',B:'Mavi'}, TEAM_COLOR={O:0xf08a24,B:0x3d8bfd}, TEAM_CSS={O:'#f08a24',B:'#3d8bfd'};
 const ALPHA='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const VERSION='1.1';
 
 // ---------- Görsel katman ----------
 const glc=document.getElementById('gl'), uic=document.getElementById('ui'), uctx=uic.getContext('2d');
@@ -415,6 +416,8 @@ function renderWorld(){
 // ---------- 2D katman (HUD ve dokunmatik kontroller) ----------
 function drawUI(){
   uctx.clearRect(0,0,W,H);
+  uctx.textAlign='left'; uctx.fillStyle='rgba(255,255,255,0.6)'; uctx.font='11px system-ui';
+  uctx.fillText('v'+VERSION,8,H-6);
   if(!view){
     if(hudMsg){uctx.fillStyle='#fff'; uctx.textAlign='center'; uctx.font='16px system-ui'; uctx.fillText(hudMsg,W/2,H/2);}
     return;
