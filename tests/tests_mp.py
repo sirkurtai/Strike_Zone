@@ -25,8 +25,8 @@ with sync_playwright() as p:
         elif u.startswith('https://game.test/'): r.fulfill(body=harness.html,content_type='text/html')
         else: r.abort()
     ctx.route('**/*',route)
-    def mk(name,ip):
-        pg=ctx.new_page(); pg.add_init_script(RTC_STUB); pg.add_init_script(f"window.__fakeIP='{ip}'")
+    def mk(name,ip,extra=''):
+        pg=ctx.new_page(); pg.add_init_script(RTC_STUB); pg.add_init_script(f"window.__fakeIP='{ip}';{extra}")
         pg.on('pageerror',lambda e,n=name: errs.append(f'{n}: {e}'))
         pg.goto('https://game.test/Strike_Zone/'); pg.fill('#name',name); return pg
     A=mk('Ahmet','198.51.100.10'); B=mk('Burak','198.51.100.10'); C=mk('Cem','203.0.113.99')
@@ -104,6 +104,19 @@ with sync_playwright() as p:
     D.evaluate("window.__t") ; Dt=Touch(D,ctx.new_cdp_session(D)); dx,dy=center(D,'#tbExit'); Dt.tap(1,dx,dy)
     gone=wait_until(lambda: code2 not in lan_codes(B2),16000,500,B2)
     check('Kapanan oda listeden düşer',bool(gone) and code in lan_codes(B2),f"liste {lan_codes(B2)}")
+    # 8) Gerçekçi arızalar
+    check('Oda kuranda "ağda görünür" göstergesi',('ağda görünür' in st(A)['lanTag']),st(A)['lanTag'])
+    check('Lobide ağ kimliği teşhis satırı',('Ağ kimliği:' in st(B)['diag']),st(B)['diag'])
+    E=mk('Ece','198.51.100.10','window.__noP2P=true')
+    vis=wait_until(lambda: code in lan_codes(E),9000,250,E)
+    check('Doğrudan bağlantı ENGELLİYKEN oda yine listede görünür',bool(vis),f"E listesi {lan_codes(E)} (eşleştirme sunucusu üzerinden)")
+    E.locator(f'.lanRow button[data-code="{code}"]').click(); E.wait_for_timeout(500); s1=st(E)['status']
+    E.wait_for_timeout(12500); s2=st(E)
+    check('Bağlanamayınca 12 sn sonra açık hata ve menüye dönüş',(not s2['playing']) and 'bağlanılamadı' in s2['status'] and st(A)['n']==1,f"önce '{s1}' → sonra '{s2['status'][:60]}…', menüde={not s2['playing']}")
+    H=mk('Hakan','198.51.100.20','window.__fakeIP6="2001:db8:aa:bb:1111:2222:3333:4444"'); H.wait_for_timeout(200); H.click('#create'); H.wait_for_timeout(300); code3=st(H)['roomCode']
+    G=mk('Gizem','none','window.__fakeIP6="2001:db8:aa:bb:9999:8888:7777:6666"')
+    v6=wait_until(lambda: code3 in lan_codes(G),9000,250,G)
+    check('Karışık IPv4/IPv6: yalnız IPv6 öğrenen cihaz da odayı görür',bool(v6),f"G (yalnız IPv6) listesi {lan_codes(G)}; H kimlikleri {st(H)['netKeys']}, G kimlikleri {st(G)['netKeys']}")
     check('Sayfa hatası yok',not errs,'; '.join(errs[:3]) or 'yok')
     b.close()
 print(f"\nSONUÇ: {sum(results)}/{len(results)} geçti")

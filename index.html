@@ -29,6 +29,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #lobby .row button{flex:1;width:auto}
 #lobby button.small{padding:9px;font-size:15px}
 #lanBox{width:280px;background:#1d2129;border:1px solid #2c323c;border-radius:10px;padding:10px;align-items:stretch!important}
+#lanDiag{font-size:12px;color:#6f7885;margin-top:2px}
 #lanTitle{font-weight:700;font-size:15px;color:#cfd6e0}
 #lanList{font-size:14px;color:#9aa4b2;display:flex;flex-direction:column;gap:8px}
 .lanRow{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#262b34;border-radius:8px;padding:8px 10px;color:#eee}
@@ -79,6 +80,7 @@ body.playing.rec #recbar{display:flex}
   <div class="col" id="lanBox">
     <div id="lanTitle">Bu ağdaki oyunlar</div>
     <div id="lanList">Aranıyor…</div>
+    <div id="lanDiag"></div>
   </div>
 </div></div>
 <div id="rotate">Telefonu yatay çevirin</div>
@@ -113,7 +115,7 @@ const HEAD_Y=1.62, HEAD_R=0.16, BODY_R=0.28, BODY_TOP=1.47, DMG_HEAD=100, STEP_S
 const R=0.3, EYE=1.6, SPEED=4, FIRE_GAP=0.15, DMG=34, HP=100, RESPAWN=3, WIN=20, RESET=6, WALL_H=2.5;
 const TEAM_NAME={O:'Turuncu',B:'Mavi'}, TEAM_COLOR={O:0xf08a24,B:0x3d8bfd}, TEAM_CSS={O:'#f08a24',B:'#3d8bfd'};
 const ALPHA='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const VERSION='2.2';
+const VERSION='2.3';
 
 // Ana menüde sürüm: bu cihazda bu sürüm ilk kez açılıyorsa "(yeni)" yazar
 (function(){
@@ -296,7 +298,7 @@ function createRoom(){
     myId=id; addPlayer(id,name);
     hostTimer=setInterval(hostTick,1000/30);
     startGame();
-    ensureNetKey().then(k=>{ if(k&&isHost&&peer) startBeacon(k,1); });
+    startBeacons();
   });
   peer.on('connection',c=>{
     c.on('open',()=>conns.set(c.peer,c));
@@ -311,7 +313,9 @@ function joinRoom(code){
   peer.on('open',id=>{
     myId=id;
     conn=peer.connect('szone3d-'+code,{reliable:true});
-    conn.on('open',()=>{conn.send({t:'join',name:getName()}); startGame();});
+    const myConn=conn;
+    setTimeout(()=>{ if(conn===myConn&&!myConn.open){ leaveGame(); setStatus('Odaya bağlanılamadı. İki cihaz aynı Wi-Fi ağında mı? Modem cihazlar arası bağlantıyı engelliyor olabilir.'); } },12000);
+    conn.on('open',()=>{conn.send({t:'join',name:getName()}); setStatus(''); startGame();});
     conn.on('data',d=>{ if(d&&d.pl) pushSnap(d); });
     conn.on('close',()=>setStatus('Bağlantı koptu. Sayfayı yenileyip tekrar dene.'));
     conn.on('error',()=>setStatus('Bağlantı hatası.'));
@@ -326,7 +330,7 @@ function leaveGame(){
   try{ if(conn) conn.close(); }catch(e){}
   for(const c of conns.values()){ try{ c.close(); }catch(e){} }
   try{ if(peer) peer.destroy(); }catch(e){}
-  try{ if(beacon) beacon.destroy(); }catch(e){} beacon=null;
+  for(const b of beacons){ try{ b.destroy(); }catch(e){} } beacons=[];
   for(const m of meshes.values()) scene.remove(m.g); meshes.clear(); snaps.length=0; myHitHp=HP;
   if(hostTimer){ clearInterval(hostTimer); hostTimer=null; }
   conns.clear(); players=new Map(); shots=[]; feed=[];
@@ -339,65 +343,94 @@ function leaveGame(){
   document.body.classList.remove('playing');
 }
 // ---------- Aynı ağdaki oyunlar ----------
-// Tarayıcı yerel ağı tarayamaz. Aynı modeme bağlı cihazlar internete aynı dış IP ile çıkar;
-// bu IP, oyunun zaten kullandığı STUN sunucusundan öğrenilir ve kısaltılmış bir ağ anahtarına çevrilir.
-// Oda kuran "szlan-<anahtar>-<1..6>" adlı bir işaret açar; lobidekiler bu 6 adresi yoklayıp odaları listeler.
+// Tarayıcı yerel ağı tarayamaz. Aynı modeme bağlı cihazlar internete aynı dış adresle çıkar (IPv6'da aynı önekle);
+// bu adres oyunun zaten kullandığı STUN sunucusundan öğrenilir ve kısa bir "ağ kimliği"ne çevrilir.
+// Oda kuran her ağ kimliği için "szlan-<kimlik>-<1..6>" adlı bir işaret açar. Lobideki cihaz bu adreslere
+// "tarama" isteği gönderir; işaret, oda bilgisini EŞLEŞTİRME SUNUCUSU üzerinden geri yollar.
+// Böylece cihazlar arası doğrudan bağlantı kurulamasa bile oda listede görünür.
 const LAN_SLOTS=6;
-let hostName='', beacon=null, netKey=null, netKeyP=null, scanPeer=null, scanning=false, lanMsg='Aranıyor…';
-const lanRooms=new Map();
-function getPublicIP(){
+let hostName='', beacons=[], netKeys=null, netKey=null, netKeyP=null, scanPeer=null, scanning=false, lanMsg='Aranıyor…';
+const lanRooms=new Map(), lanDiag={probes:0,replies:0,scans:0,v:''};
+function getPublicIPs(){
   return new Promise(res=>{
-    let pc, done=false, v6=null;
-    const fin=v=>{ if(done) return; done=true; try{pc.close();}catch(e){} res(v); };
-    try{ pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]}); }catch(e){ return res(null); }
+    let pc, done=false; const v4=new Set(), v6=new Set();
+    const fin=()=>{ if(done) return; done=true; try{pc.close();}catch(e){} res([...v4].map(x=>'4:'+x).concat([...v6].map(x=>'6:'+x))); };
+    try{ pc=new RTCPeerConnection({iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']}]}); }catch(e){ return res([]); }
     pc.onicecandidate=e=>{
-      if(!e.candidate){ fin(v6); return; }
+      if(!e.candidate){ fin(); return; }
       const m=/ ([0-9a-fA-F:.]+) \d+ typ srflx/.exec(e.candidate.candidate||''); if(!m) return;
-      if(m[1].includes('.')) fin('4:'+m[1]);                                  // IPv4: modemin dış adresi
-      else if(!v6) v6='6:'+m[1].split(':').slice(0,4).join(':');              // IPv6: aynı ağın ortak öneki
+      if(m[1].includes('.')) v4.add(m[1]);                                    // IPv4: modemin dış adresi
+      else v6.add(m[1].split(':').slice(0,4).join(':').toLowerCase());        // IPv6: ağın ortak öneki (/64)
+      if(v4.size&&v6.size) fin();
     };
-    try{ pc.createDataChannel('x'); pc.createOffer().then(o=>pc.setLocalDescription(o)).catch(()=>fin(null)); }catch(e){ fin(null); }
-    setTimeout(()=>fin(v6),4000);
+    try{ pc.createDataChannel('x'); pc.createOffer().then(o=>pc.setLocalDescription(o)).catch(fin); }catch(e){ fin(); }
+    setTimeout(fin,3500);
   });
 }
 function hashKey(s){ let h=0x811c9dc5; for(let i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,0x01000193)>>>0; } return h.toString(36); }
-function ensureNetKey(){ if(!netKeyP) netKeyP=getPublicIP().then(ip=>{ netKey=ip?hashKey(ip):null; if(!netKey) lanMsg='Ağ bilgisi alınamadı. Oda koduyla katılabilirsin.'; return netKey; }); return netKeyP; }
+function ensureNetKey(){
+  if(!netKeyP) netKeyP=getPublicIPs().then(ips=>{
+    netKeys=[...new Set(ips.map(hashKey))]; netKey=netKeys[0]||null;
+    lanDiag.v=ips.map(x=>'IPv'+x[0]).join('+');
+    if(!netKey) lanMsg='Ağ bilgisi alınamadı. Oda koduyla katılabilirsin.';
+    return netKey;
+  });
+  return netKeyP;
+}
+function roomInfo(){ return {t:'info',code:roomCode,name:hostName,n:players.size,max:10}; }
 function startBeacon(key,slot){
   if(slot>LAN_SLOTS||!isHost) return;
   const b=new Peer('szlan-'+key+'-'+slot);
-  b.on('open',()=>{ if(!isHost||beacon){ try{b.destroy();}catch(e){} return; } beacon=b; });
+  b.on('open',()=>{ if(!isHost){ try{b.destroy();}catch(e){} return; } beacons.push(b); });
   b.on('error',e=>{ if(e.type==='unavailable-id'){ try{b.destroy();}catch(_){} startBeacon(key,slot+1); } });
   b.on('connection',c=>{
-    c.on('open',()=>{ try{ c.send({t:'info',code:roomCode,name:hostName,n:players.size,max:10}); }catch(e){} setTimeout(()=>{ try{c.close();}catch(e){} },1500); });
+    if(c.metadata&&c.metadata.t==='scan'){            // yanıt eşleştirme sunucusu üzerinden (doğrudan bağlantı gerekmez)
+      try{ const r=b.connect(c.peer,{metadata:roomInfo()}); setTimeout(()=>{ try{r.close();}catch(e){} },3000); }catch(e){}
+    }
+    c.on('open',()=>{ try{ c.send(roomInfo()); }catch(e){} });   // doğrudan bağlantı da kurulursa ek yol
+    setTimeout(()=>{ try{c.close();}catch(e){} },3000);
   });
+}
+function startBeacons(){ ensureNetKey().then(()=>{ if(isHost&&peer) for(const k of netKeys||[]) startBeacon(k,1); }); }
+function addLanRoom(d){
+  if(!d||d.t!=='info'||!d.code) return;
+  const code=String(d.code).slice(0,4); if(!lanRooms.has(code)) lanDiag.replies++;
+  lanRooms.set(code,{code,name:String(d.name||'Oyuncu').slice(0,12),n:+d.n||1,max:+d.max||10,seen:now()});
+  renderLan();
 }
 function scanLan(){
   if(document.body.classList.contains('playing')||scanning) return;
   scanning=true;
-  ensureNetKey().then(k=>{
-    if(!k){ scanning=false; renderLan(); return; }
+  ensureNetKey().then(()=>{
+    if(!netKeys||!netKeys.length){ scanning=false; renderLan(); return; }
     const go=()=>{
-      for(let n=1;n<=LAN_SLOTS;n++){
-        const c=scanPeer.connect('szlan-'+k+'-'+n,{reliable:true});
-        c.on('data',d=>{ if(d&&d.t==='info'&&d.code){ lanRooms.set(d.code,{code:String(d.code).slice(0,4),name:String(d.name||'Oyuncu').slice(0,12),n:+d.n||1,max:+d.max||10,seen:now()}); renderLan(); } try{c.close();}catch(e){} });
+      lanDiag.scans++;
+      for(const k of netKeys) for(let n=1;n<=LAN_SLOTS;n++){
+        lanDiag.probes++;
+        const c=scanPeer.connect('szlan-'+k+'-'+n,{metadata:{t:'scan'},reliable:true});
+        c.on('data',addLanRoom);
         setTimeout(()=>{ try{c.close();}catch(e){} },4000);
       }
       setTimeout(()=>{ scanning=false; renderLan(); },4200);
     };
-    if(scanPeer&&!scanPeer.destroyed&&!scanPeer.disconnected&&scanPeer.open!==false) go();
+    if(scanPeer&&!scanPeer.destroyed&&!scanPeer.disconnected&&scanPeer.open) go();
     else{
       try{ if(scanPeer) scanPeer.destroy(); }catch(e){}
       scanPeer=new Peer();
       scanPeer.on('error',()=>{});                 // olmayan adresler "peer-unavailable" verir: normal
+      scanPeer.on('connection',c=>{ addLanRoom(c.metadata); setTimeout(()=>{ try{c.close();}catch(e){} },100); });
       scanPeer.on('open',go);
-      setTimeout(()=>{ if(scanning&&scanPeer&&!scanPeer.open) { scanning=false; } },6000);
+      setTimeout(()=>{ if(scanning&&scanPeer&&!scanPeer.open) scanning=false; },6000);
     }
   });
 }
 function renderLan(){
   const el=document.getElementById('lanList'), t=now();
   for(const [k,r] of lanRooms) if(t-r.seen>12) lanRooms.delete(k);
-  if(!netKey&&netKeyP){ el.textContent=lanMsg; return; }
+  document.getElementById('lanDiag').textContent=netKeys
+    ? (netKeys.length?`Ağ kimliği: ${netKeys.join(' / ')} (${lanDiag.v}) · tarama ${lanDiag.scans}`:'Ağ kimliği alınamadı')
+    : 'Ağ kimliği aranıyor…';
+  if(netKeys&&!netKeys.length){ el.textContent=lanMsg; return; }
   if(!lanRooms.size){ el.textContent='Bu ağda kurulmuş oyun yok. Aranıyor…'; return; }
   el.textContent='';
   for(const r of lanRooms.values()){
@@ -409,6 +442,8 @@ function renderLan(){
   }
 }
 scanLan(); setInterval(scanLan,5000);
+// Oyun içi göstergesi: bu oda aynı ağdaki menülerde görünüyor mu
+function lanTag(){ if(!isHost) return ''; if(beacons.length) return ' · ağda görünür ✓ ('+(netKeys||[]).join('/')+')'; return netKeys&&!netKeys.length?' · ağ kimliği yok':' · ağa açılıyor…'; }
 
 document.getElementById('create').onclick=()=>{ if(!peer) createRoom(); };
 document.getElementById('join').onclick=()=>{
@@ -819,7 +854,7 @@ function drawUI(){
   if(hk>0){ const gr=uctx.createRadialGradient(W/2,H/2,Math.min(W,H)*0.3,W/2,H/2,Math.max(W,H)*0.7); gr.addColorStop(0,'rgba(255,0,0,0)'); gr.addColorStop(1,`rgba(255,0,0,${0.45*hk})`); uctx.fillStyle=gr; uctx.fillRect(0,0,W,H); }
   uctx.textAlign='center'; uctx.fillStyle='#fff';
   uctx.font='bold 20px system-ui'; uctx.fillText(`${view.sc.O}  :  ${view.sc.B}`,W/2,28);
-  uctx.font='12px system-ui'; uctx.fillText(`Oda ${roomCode} · ${WIN} öldürme ile kazanılır`,W/2,46);
+  uctx.font='12px system-ui'; uctx.fillText(`Oda ${roomCode}${lanTag()} · ${WIN} öldürme ile kazanılır`,W/2,46);
 
   uctx.textAlign='left'; uctx.font='13px system-ui';
   view.feed.forEach((t,i)=>uctx.fillText(t,12,24+i*17));

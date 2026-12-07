@@ -8,7 +8,7 @@ window.__t={get:()=>({fireId,fireTouch,ptrFire,ptrId,ptrSeen,myYaw,myPitch,recOn
   shotSeq, playing:document.body.classList.contains('playing'), dbg:getComputedStyle(document.getElementById('dbg')).display,
   n:players.size, viewN:view?view.pl.length:0, myId, roomCode, netKey, lan:[...lanRooms.values()].map(r=>r.code), sfx:{...sfx},
   meshes:[...meshes].map(([id,m])=>({id,x:+m.g.position.x.toFixed(3),z:+m.g.position.z.toFixed(3),vis:m.g.visible,leg:+m.legL.rotation.x.toFixed(3),tag:m.tag.visible,tilt:+m.g.rotation.x.toFixed(3),arm:+m.arms.rotation.x.toFixed(3)})),
-  vm:vm.visible, vmKick, myHitT})};
+  vm:vm.visible, vmKick, myHitT, netKeys:(typeof netKeys!=='undefined'?netKeys:null), lanTag:(typeof lanTag==='function'?lanTag():''), status:document.getElementById('status').textContent, diag:(document.getElementById('lanDiag')||{}).textContent||''})};
 window.__t.host={players:()=>[...players.values()].map(p=>({id:p.id,team:p.team,x:p.x,z:p.z,hp:p.hp,alive:p.alive})),
   place:(id,x,z,yaw,pitch)=>{const p=players.get(id); p.x=x; p.z=z; p.yaw=yaw; p.pitch=pitch; p.alive=true; p.hp=HP;},
   shoot:(id)=>{const p=players.get(id); shoot(p,now());},
@@ -21,7 +21,8 @@ W,H=737,287
 RTC_STUB="""window.RTCPeerConnection=class{constructor(){this.onicecandidate=null;} createDataChannel(){return {};} createOffer(){return Promise.resolve({});}
  setLocalDescription(){ setTimeout(()=>{ const ip=window.__fakeIP||'203.0.113.7';
    this.onicecandidate&&this.onicecandidate({candidate:{candidate:'candidate:1 1 udp 2122260223 192.168.1.20 50000 typ host generation 0'}});
-   this.onicecandidate&&this.onicecandidate({candidate:{candidate:'candidate:2 1 udp 1677729535 '+ip+' 54321 typ srflx raddr 0.0.0.0 rport 0 generation 0'}});
+   if(ip!=='none') this.onicecandidate&&this.onicecandidate({candidate:{candidate:'candidate:2 1 udp 1677729535 '+ip+' 54321 typ srflx raddr 0.0.0.0 rport 0 generation 0'}});
+   if(window.__fakeIP6) this.onicecandidate&&this.onicecandidate({candidate:{candidate:'candidate:3 1 udp 1677729535 '+window.__fakeIP6+' 54322 typ srflx raddr :: rport 0 generation 0'}});
    this.onicecandidate&&this.onicecandidate({candidate:null}); },20); return Promise.resolve(); } close(){} };"""
 def run(tests):
     res=[]
