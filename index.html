@@ -78,7 +78,7 @@ const ROWS=MAP.length, COLS=MAP[0].length;
 const R=0.3, EYE=1.6, SPEED=4, FIRE_GAP=0.15, DMG=34, HP=100, RESPAWN=3, WIN=20, RESET=6, WALL_H=2.5;
 const TEAM_NAME={O:'Turuncu',B:'Mavi'}, TEAM_COLOR={O:0xf08a24,B:0x3d8bfd}, TEAM_CSS={O:'#f08a24',B:'#3d8bfd'};
 const ALPHA='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const VERSION='1.4';
+const VERSION='1.5';
 
 // ---------- Görsel katman ----------
 const glc=document.getElementById('gl'), uic=document.getElementById('ui'), uctx=uic.getContext('2d');
@@ -115,6 +115,9 @@ let players=new Map(), shots=[], feed=[], scores={O:0,B:0}, phase='play', phaseE
 let myYaw=0, myPitch=0, fireTouch=false, mouseFire=false;
 const keys={};
 let joyId=null,joyX0=0,joyY0=0,joyX=0,joyY=0, aimId=null,aimX=0,aimY=0, fireId=null,fireX=0,fireY=0;
+// iPhone basınç vermiyor; parmağın temas yarıçapı kullanılıyor (normal ~24, sert ~36)
+const FIRE_R=30;
+function touchSize(t){return Math.max(t.radiusX||0,t.radiusY||0);}
 let fireBase=0, fireNow=0, forceMin=0, forceMax=0, fireHeldSince=0, forceUnsupported=false, notice='';
 
 const now=()=>performance.now()/1000;
@@ -323,7 +326,7 @@ function recSummary(){
 }
 function updateDbg(){
   if(!recOn) return;
-  let s=`KAYIT: ${recLog.length} örnek\nATEŞ'e önce 3 sn normal, sonra 3 sn SERT bas.\n`;
+  let s=`KAYIT: ${recLog.length} örnek · ateş eşiği yarıçap ≥ ${FIRE_R}\nATEŞ'e önce 3 sn normal, sonra 3 sn SERT bas.\n`;
   for(const k of ['ATES','BAKIS','JOY']){const v=lastLive[k]; if(v) s+=`${k}: kuvvet ${v.f.toFixed(3)}  yarıçap ${v.rx.toFixed(1)}\n`;}
   s+=`ateş: ${fireTouch?'EVET':'hayır'}`;
   dbgText.textContent=s;
@@ -362,7 +365,7 @@ uic.addEventListener('touchstart',e=>{
     const fb=fireBtn();
     if(fireId===null&&Math.hypot(t.clientX-fb.x,t.clientY-fb.y)<fb.r+12){
       fireId=t.identifier; fireX=t.clientX; fireY=t.clientY;
-      fireBase=fireNow=t.force||0; forceMin=forceMax=fireBase; fireHeldSince=now();
+      fireBase=fireNow=touchSize(t); forceMin=forceMax=fireBase; fireHeldSince=now();
     }
     else if(joyId===null&&t.clientX<W*0.45){joyId=t.identifier; joyX0=joyX=t.clientX; joyY0=joyY=t.clientY;}
     else if(aimId===null){aimId=t.identifier; aimX=t.clientX; aimY=t.clientY;}
@@ -372,7 +375,7 @@ uic.addEventListener('touchstart',e=>{
 // 3D Touch'lı iPhone'larda parmak kıpırdamadan basınç değişince bu olay gelir
 uic.addEventListener('touchforcechange',e=>{
   for(const t of e.changedTouches){
-    if(t.identifier===fireId){fireNow=t.force||0; forceMin=Math.min(forceMin,fireNow); forceMax=Math.max(forceMax,fireNow);}
+    if(t.identifier===fireId){fireNow=touchSize(t); forceMin=Math.min(forceMin,fireNow); forceMax=Math.max(forceMax,fireNow);}
     recTouch('kuvvet',t);
   }
 });
@@ -390,7 +393,7 @@ uic.addEventListener('touchmove',e=>{
       myYaw-=(t.clientX-fireX)*0.006;
       myPitch=clamp(myPitch-(t.clientY-fireY)*0.006,-1.3,1.3);
       fireX=t.clientX; fireY=t.clientY;
-      fireNow=t.force||0; forceMin=Math.min(forceMin,fireNow); forceMax=Math.max(forceMax,fireNow);
+      fireNow=touchSize(t); forceMin=Math.min(forceMin,fireNow); forceMax=Math.max(forceMax,fireNow);
     }
     recTouch('kay',t);
   }
@@ -406,8 +409,8 @@ function endTouch(e){
 // Basınç ile ateş: düğmeye normalden sert bastığında ateş eder
 function firePressed(){
   if(fireId===null) return false;
-  if(forceUnsupported) return true;              // basınç yoksa basılı tutmak ateş eder
-  return fireNow>=0.6 || fireNow-fireBase>=0.25;
+  if(forceUnsupported) return true;              // temas alanı da yoksa basılı tutmak ateş eder
+  return fireNow>=FIRE_R;                        // parmak düğmeye yayılınca (sert basış) ateş
 }
 uic.addEventListener('touchend',endTouch);
 uic.addEventListener('touchcancel',endTouch);
@@ -427,7 +430,7 @@ setInterval(()=>{
   // Cihaz basınç bildirmiyorsa (değer hep 0) iki saniye sonra basılı tutma moduna geç
   if(fireId!==null&&!forceUnsupported&&now()-fireHeldSince>2&&forceMax===0){
     forceUnsupported=true;
-    notice='Bu cihaz basınç algılamıyor: ATEŞ düğmesini basılı tutmak ateş ettirir.';
+    notice='Bu cihaz temas alanı bildirmiyor: ATEŞ düğmesini basılı tutmak ateş ettirir.';
   }
   fireTouch=firePressed();
   const f=fireTouch||mouseFire||!!keys.Space;
