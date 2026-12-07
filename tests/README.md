@@ -1,6 +1,8 @@
 # Otomatik testler
 
-Gerçek oyun dosyası + taklit THREE/PeerJS ile Chromium dokunmatik olay hattı.
+Gerçek oyun dosyası + taklit THREE / PeerJS / STUN ile Chromium dokunmatik olay hattı.
 
     pip install playwright && playwright install chromium
-    cd tests && python3 tests.py ../index.html
+    cd tests
+    python3 tests.py ../index.html      # tek cihaz: tuşlar, joystick, nişan, ateş, kayıt
+    python3 tests_mp.py ../index.html   # çok cihaz: ağdaki oyunlar, katılma, görünürlük, animasyon, isabet
