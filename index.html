@@ -20,6 +20,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #cross{position:fixed;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;z-index:3;pointer-events:none}
 #cross::before,#cross::after{content:"";position:absolute;background:#fff;opacity:.8}
 #cross::before{left:6px;top:0;width:2px;height:14px}
+#cross.on::before,#cross.on::after{background:#ff4d4d;opacity:1}
 #cross::after{top:6px;left:0;height:2px;width:14px}
 #lobby{position:fixed;inset:0;display:flex;background:#15181d;z-index:5;padding:12px;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y}
 #lobby .wrap{margin:auto;display:flex;flex-direction:column;align-items:center;gap:22px}
@@ -77,6 +78,8 @@ body.playing.rec #recDot{display:block}
 .stepper span{flex:1;text-align:center;font-size:15px;font-weight:700}
 .stepper button{width:46px;padding:9px 0}
 .slabel{font-size:13px;color:#9aa4b2;margin-top:2px}
+#settings.npress .pressOnly{display:none!important}
+#modeDesc{color:#cfd6e0}
 .shead{display:flex;align-items:center;gap:8px}
 .shead h2{flex:1;text-align:left}
 .shead button{padding:9px 12px;font-size:14px}
@@ -141,13 +144,15 @@ body.playing.rec #recDot{display:block}
   <div class="shead"><h2>Ayarlar</h2><button id="setDefault">Varsayılan</button><button id="setClose" class="pri">Kaydet ✓</button></div>
   <div class="cgrid">
     <div class="cleft">
-      <div id="calState" class="hint"></div>
-      <button id="calStart" class="pri">Kalibrasyonu başlat</button>
-      <div class="hint">Tam ekran, oyundaki gibi yatay. Ekranın her bölgesinde normal ve sert basışın ölçülür.</div>
+      <div class="slabel">Ateş modu</div>
+      <div class="stepper"><button id="modeMinus">−</button><span id="modeVal"></span><button id="modePlus">+</button></div>
+      <div id="modeDesc" class="hint"></div>
+      <div id="calState" class="hint pressOnly"></div>
+      <button id="calStart" class="pri pressOnly">Kalibrasyonu başlat</button>
     </div>
     <div class="cright">
-      <div class="slabel">Ateş için gereken basış</div>
-      <div class="stepper"><button id="fireMinus">−</button><span id="fireVal"></span><button id="firePlus">+</button></div>
+      <div class="slabel pressOnly">Ateş için gereken basış</div>
+      <div class="stepper pressOnly"><button id="fireMinus">−</button><span id="fireVal"></span><button id="firePlus">+</button></div>
       <div class="slabel">Nişan hızı</div>
       <div class="stepper"><button id="aimMinus">−</button><span id="aimVal"></span><button id="aimPlus">+</button></div>
     </div>
@@ -185,7 +190,7 @@ const R=0.3, EYE=1.6, SPEED=4, FIRE_GAP=0.15, DMG=25, HP=100, RESPAWN=3, RESET=6
 const ROUND_TIME=120, ROUND_END=4, WIN_ROUNDS=8;
 const TEAM_NAME={O:'Turuncu',B:'Mavi'}, TEAM_COLOR={O:0xf08a24,B:0x3d8bfd}, TEAM_CSS={O:'#f08a24',B:'#3d8bfd'};
 const ALPHA='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const VERSION='2.6';
+const VERSION='2.7';
 
 // Ana menüde sürüm: bu cihazda bu sürüm ilk kez açılıyorsa "(yeni)" yazar
 (function(){
@@ -241,19 +246,26 @@ function touchSize(t){return Math.max(t.radiusX||0,t.radiusY||0);}
 // göredir: tam ekran kalibrasyon 5x2 bölgenin her birinde normal ve sert basışı ölçer (cfg.map).
 // adj: -2 dokunmak yeter, -1 daha hafif (bir basamak), 0 ölçülen, +1/+2 daha sert.
 const LVL=24.28, DEF_THR=85;
-const CFG_DEF={aim:1,adj:0,map:null};
+// Ateş modu: press = sert basış (temas genişliği), auto = nişangah düşmana gelince, touch = sağda parmak durdukça.
+// iPhone'da basınç algılayıcısı yok (temas genişliği 4 kaba basamak ve duruşa bağlı): varsayılan Otomatik.
+const IS_IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const FIRE_MODES=['press','auto','touch'];
+const CFG_DEF={aim:1,adj:0,map:null,mode:IS_IOS?'auto':'press'};
 let cfg={...CFG_DEF};
 try{
   const c=JSON.parse(localStorage.getItem('sz_cfg')||'{}');
   if(c.aim>=0.4&&c.aim<=2.01) cfg.aim=Math.round(c.aim*10)/10;
-  if(Number.isInteger(c.adj)&&c.adj>=-2&&c.adj<=2) cfg.adj=c.adj;
+  if(Number.isInteger(c.adj)&&c.adj>=-1&&c.adj<=2) cfg.adj=c.adj;
+  if(FIRE_MODES.includes(c.mode)) cfg.mode=c.mode;
+  else if(c.adj===-2) cfg.mode='touch';             // eski 'dokunmak yeter' ayarı
+  // eski kayıtta mod yok: platform varsayılanı (iPhone: Otomatik, diğerleri: Sert basış)
   if(c.map&&Array.isArray(c.map.t)&&c.map.t.length===c.map.c*c.map.r&&c.map.t.every(v=>typeof v==='number'&&v>0)) cfg.map=c.map;
 }catch(e){}
 let PTR_FIRE=DEF_THR, AIM_MUL=cfg.aim;   // PTR_FIRE: son kullanılan eşik (gösterim için)
 function mapCell(m,x,y){ return clamp(Math.floor(y/H*m.r),0,m.r-1)*m.c+clamp(Math.floor(x/W*m.c),0,m.c-1); }
 function fireThrAt(x,y){
   const base=cfg.map?cfg.map.t[mapCell(cfg.map,x,y)]:DEF_THR;
-  return Math.max(1,base+Math.max(-1,cfg.adj)*LVL);
+  return Math.max(1,base+cfg.adj*LVL);
 }
 const PTR_STALL=0.25;    // parmak hareket ederken bu kadar süre genişlik bilgisi gelmezse bilgi bayat sayılır → ateş durur
 const PTR_SILENT=0.8;    // parmak hareketsizken son sert-basış bilgisi en fazla bu kadar geçerli
@@ -596,7 +608,7 @@ function recSummary(){
   for(const k in by){const s=by[k]; out+=`${k}: n=${s.n} kuvvet ${s.fmin}-${s.fmax} yaricap ${s.rmin}-${s.rmax}\n`;}
   out+=`\nPOINTER: olay ${diag.ptrEvt}, hareketsiz_olay ${diag.ptrStill}, hareketsizken_genislik_degisimi ${diag.ptrStillSize}, down ${diag.ptrDown}, up ${diag.ptrUp}, iptal ${diag.ptrCancel}\n`;
   out+=`ATES_DURDURMA: bayat_bilgi ${diag.stalls}, sessizlik ${diag.silentStops}, bayat_esleme ${diag.lostAssoc}\n`;
-  out+=`\nATES DOKUNUSLARI (esik: ${cfg.map?'kalibrasyon haritasi':'85'}, ayar ${cfg.adj})\n`;
+  out+=`\nATES DOKUNUSLARI (mod ${cfg.mode}, esik: ${cfg.map?'kalibrasyon haritasi':'85'}, ayar ${cfg.adj})\n`;
   out+=`ates_dokunusu: ${fireTouchHist.length}, esik_asan: ${fireTouchHist.filter(h=>h.rmax>=PTR_FIRE).length}, ates_tetiklenen: ${fireTouchHist.filter(h=>h.fired).length}, ates_baslama_sayisi: ${fireStarts}\n`;
   for(const h of fireTouchHist.slice(-40)) out+=`  t=${h.t} genislik ${h.rmin===999?'-':h.rmin.toFixed(0)}->${h.rmax.toFixed(0)} ${h.rmax>=PTR_FIRE?'SERT':'hafif'} ates:${h.fired?'EVET':'hayir'}\n`;
   out+='\nzaman,olay,rol,kuvvet,genislik/yaricapX,yaricapY,ates,x,y\n';
@@ -615,7 +627,7 @@ function updateDbg(){
   dbgText.textContent=s;
 }
 async function copyLog(){
-  const txt=recSummary();
+  const txt=(recLog.length?'':'NOT: Kayıt kapalıydı, satır yok. Önce Menü → Kayıt başlat, sonra oyna, sonra kopyala.\n')+recSummary();
   dbgOut.value=txt;
   try{ await navigator.clipboard.writeText(txt); dbgOut.style.display='none'; flashBtn('mCopy','Kopyalandı ✓'); notice='Kayıt kopyalandı: sohbete yapıştır.'; setTimeout(()=>{ if(notice.startsWith('Kayıt kopyalandı')) notice=''; },2500); }
   catch(e){ closeOverlays(); if(!recOn) toggleRec(); dbgOut.style.display='block'; dbgOut.focus(); dbgOut.select(); notice='Otomatik kopyalanamadı: paneldeki metne uzun basıp kopyala.'; }
@@ -638,20 +650,28 @@ onTap('mExit',()=>{ closeOverlays(); leaveGame(); });
 
 // ---------- Ayarlar ----------
 const $=id=>document.getElementById(id);
-const ADJ_LABEL={'-2':'Dokunmak yeter','-1':'Daha hafif','1':'Daha sert','2':'Çok sert'};
+const ADJ_LABEL={'-1':'Daha hafif','1':'Daha sert','2':'Çok sert'};
+const MODE_LABEL={press:'Sert basış',auto:'Otomatik',touch:'Dokunmak yeter'};
+const MODE_DESC={press:'Nişan alırken sert bas. Android için uygun; iPhone basıncı ölçemediği için zor olabilir.',
+  auto:'Sen nişan al; nişangah düşmana gelince oyun kendiliğinden ateş eder. iPhone için önerilir.',
+  touch:'Sağ tarafta parmağın durdukça ateş eder.'};
 function fireLabel(){ return cfg.adj===0?(cfg.map?'Ölçülen (kalibre)':'Orta (varsayılan)'):ADJ_LABEL[cfg.adj]; }
 function renderSettings(){
+  $('modeVal').textContent=MODE_LABEL[cfg.mode]; $('modeDesc').textContent=MODE_DESC[cfg.mode];
+  setEl.classList.toggle('npress',cfg.mode!=='press');
   $('fireVal').textContent=fireLabel();
   $('aimVal').textContent=cfg.aim.toFixed(1)+'×';
   $('calState').textContent=cfg.map?`Kalibre edildi ✓ (${cfg.map.c*cfg.map.r} bölge, eşikler ${Math.min(...cfg.map.t).toFixed(0)}–${Math.max(...cfg.map.t).toFixed(0)})`:'Kalibrasyon yapılmadı: tüm ekranda tek eşik kullanılıyor.';
   $('calStart').textContent=cfg.map?'Yeniden kalibre et':'Kalibrasyonu başlat';
 }
 function saveCfg(){ AIM_MUL=cfg.aim; try{ localStorage.setItem('sz_cfg',JSON.stringify(cfg)); }catch(e){} renderSettings(); }
-function stepFire(d){ cfg.adj=clamp(cfg.adj+d,-2,2); saveCfg(); }
+function stepFire(d){ cfg.adj=clamp(cfg.adj+d,-1,2); saveCfg(); }
+function stepMode(d){ cfg.mode=FIRE_MODES[(FIRE_MODES.indexOf(cfg.mode)+d+FIRE_MODES.length)%FIRE_MODES.length]; saveCfg(); }
 function stepAim(d){ cfg.aim=Math.round(clamp(cfg.aim+d,0.4,2)*10)/10; saveCfg(); }
 function openSettings(){ setEl.classList.add('open'); renderSettings(); }
 function closeSettings(){ setEl.classList.remove('open'); saveCfg(); }
 onTap('firePlus',()=>stepFire(1)); onTap('fireMinus',()=>stepFire(-1));
+onTap('modePlus',()=>stepMode(1)); onTap('modeMinus',()=>stepMode(-1));
 onTap('aimPlus',()=>stepAim(0.1)); onTap('aimMinus',()=>stepAim(-0.1));
 onTap('setDefault',()=>{ cfg={...CFG_DEF}; saveCfg(); });
 onTap('setClose',()=>closeSettings());
@@ -852,10 +872,25 @@ function endTouch(e){
     if(t.identifier===fireId){fireId=null; fireTouch=false; fireNow=0; ptrFire=false; ptrId=null; fireTouchEnd();}
   }
 }
-// Ateş kararı: yalnızca canlı genişlik bilgisi. İlk dokunuştaki temas alanı ateşi belirlemez.
+// Otomatik ateş: kendi göz noktamdan nişangah yönünde ışın; duvardan önce bir düşmanın kafa/gövdesine değiyor mu?
+// Ekranda gördüğün (ara değerli) konumlar kullanılır. Hedefe gelince 0,15 sn sonra ateş başlar (anlık kilitlenme olmasın).
+const AUTO_DELAY=0.15, crossEl=document.getElementById('cross');
+let autoSince=0, lastPls=null;
+function autoTargetNow(){
+  if(!view||!lastPls||!document.body.classList.contains('playing')) return false;
+  const me=view.pl.find(p=>p.id===myId); if(!me||!me.al||(view.ph!=='live'&&view.ph!=='warmup')) return false;
+  const d=dirOf(myYaw,myPitch), ex=me.x, ey=EYE, ez=me.z, hd=rayWall(ex,ey,ez,d,60);
+  for(const q of lastPls){
+    if(q.id===myId||!q.al||q.tm===me.tm) continue;
+    const sh=raySphere(ex,ey,ez,d,q.x,HEAD_Y,q.z,HEAD_R), sb=rayCyl(ex,ey,ez,d,q.x,q.z,BODY_R,0,BODY_TOP);
+    if((sh!==null&&sh<hd)||(sb!==null&&sb<hd)) return true;
+  }
+  return false;
+}
+// Ateş kararı (Sert basış modu): yalnızca canlı genişlik bilgisi. İlk dokunuştaki temas alanı ateşi belirlemez.
 function firePressed(){
   if(fireId===null) return false;
-  if(forceUnsupported||cfg.adj===-2) return true; // cihaz genişlik bildirmiyorsa ya da 'dokunmak yeter' seçiliyse basılı tutmak ateş eder
+  if(forceUnsupported||cfg.mode==='touch') return true; // cihaz genişlik bildirmiyorsa ya da 'dokunmak yeter' seçiliyse basılı tutmak ateş eder
   if(!ptrFire) return false;
   const t=now();
   if(fireLastMove-ptrLastEvt>PTR_STALL){ ptrFire=false; diag.stalls++; recEvt('bayat'); return false; }   // parmak hareketli ama genişlik bilgisi kesildi
@@ -883,7 +918,9 @@ setInterval(()=>{
     notice='Bu cihaz temas genişliği bildirmiyor: sağda basılı tutmak ateş ettirir.';
   }
   const wasFiring=fireTouch;
-  fireTouch=firePressed();
+  const onT=autoTargetNow(); crossEl.classList.toggle('on',onT);       // nişangah düşman üstünde: kırmızı (her modda)
+  if(onT){ if(!autoSince) autoSince=now(); } else autoSince=0;
+  fireTouch=cfg.mode==='auto'?(onT&&now()-autoSince>=AUTO_DELAY):firePressed();
   if(fireTouch&&!wasFiring){ fireStarts++; if(curFire) curFire.fired=true; if(recOn&&recLog.length<5000) recLog.push([+(now()-recStart).toFixed(2),'ATES_BASLADI','ATES',0,+fireNow.toFixed(1),0,1]); }
   const f=fireTouch||mouseFire||!!keys.Space;
   if(isHost){
@@ -1036,7 +1073,7 @@ function renderWorld(){
   const t=now(), dt=lastRenderT?Math.min(0.1,t-lastRenderT):0; lastRenderT=t;
   let me=null;
   if(view){
-    const pls=interpPlayers(), meP=view.pl.find(p=>p.id===myId), seen=new Set();
+    const pls=interpPlayers(), meP=view.pl.find(p=>p.id===myId), seen=new Set(); lastPls=pls;
     for(const p of pls){
       seen.add(p.id);
       let m=meshes.get(p.id);
@@ -1141,7 +1178,7 @@ function drawUI(){
     uctx.fillStyle='#fff'; uctx.font='bold 10px system-ui'; uctx.textAlign='center'; uctx.fillText('ATEŞ',kx,ky+4);
   } else {
     uctx.fillStyle='rgba(255,255,255,0.35)'; uctx.font='12px system-ui'; uctx.textAlign='right';
-    uctx.fillText('sağ tarafa dokun: nişan · sert bas: ateş',W-14,H-16);
+    uctx.fillText(cfg.mode==='auto'?'sağ tarafa dokun: nişan · nişangah düşmana gelince ateş':cfg.mode==='touch'?'sağ tarafa dokun: nişan + ateş':'sağ tarafa dokun: nişan · sert bas: ateş',W-14,H-16);
   }
 }
 // Yayındaki sürüm değiştiyse uyar (önbelleği atlayan istekle kontrol eder)

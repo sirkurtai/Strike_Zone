@@ -13,7 +13,10 @@ window.__t.host={players:()=>[...players.values()].map(p=>({id:p.id,team:p.team,
   place:(id,x,z,yaw,pitch)=>{const p=players.get(id); p.x=x; p.z=z; p.yaw=yaw; p.pitch=pitch; p.alive=true; p.hp=HP;},
   shoot:(id)=>{const p=players.get(id); shoot(p,now());},
   setInput:(id,mx,my)=>{const p=players.get(id); p.mx=mx; p.my=my;},
-  setView:(y,pt)=>{myYaw=y; myPitch=pt;}};
+  setView:(y,pt)=>{myYaw=y; myPitch=pt;},
+  setCfg:(o)=>{Object.assign(cfg,o); saveCfg();}};
+window.__t.cross=()=>crossEl.classList.contains('on');
+window.__t.dbgAuto=()=>({ph:view&&view.ph, yaw:myYaw, pitch:myPitch, me:view&&view.pl.find(p=>p.id===myId), last:lastPls&&lastPls.map(q=>({id:q.id.slice(0,6),tm:q.tm,x:q.x,z:q.z,al:q.al})), onT:autoTargetNow(), mode:cfg.mode, playing:document.body.classList.contains('playing')});
 """
 html=open(SRC,encoding='utf8').read()
 i=html.rindex('</script>'); html=html[:i]+HOOK+html[i:]

@@ -110,6 +110,7 @@ def t_exit(page,T,navs):
     page.click('#create'); wait(page,250); b=st(page)
     return (not a['playing']) and (not a['recOn']) and b['playing'] and b['me'] is not None, f"çıkış→menü={not a['playing']}, kayıt kapandı={not a['recOn']}; tekrar oda kur→oyunda={b['playing']}"
 def t_reload(page,T,navs):
+    if not st(page)['playing']: page.click('#create'); wait(page,250)
     n=len(navs); menu_do(page,T,'#mReload'); wait(page,600); ok=len(navs)>n
     return ok, f"yenileme isteği: {navs[-1] if ok else 'YOK'}"
 
@@ -179,9 +180,10 @@ def t_steppers(page,T,navs):
     page.click('#settingsBtn'); wait(page,150)
     for _ in range(5): tap_el(page,T,'#fireMinus')
     lo=page.evaluate("document.getElementById('fireVal').textContent"); tap_el(page,T,'#firePlus'); one=page.evaluate("document.getElementById('fireVal').textContent")
+    tap_el(page,T,'#fireMinus')
     for _ in range(10): tap_el(page,T,'#aimPlus')
     am=st(page)['cfg']['aim']; tap_el(page,T,'#setClose')
-    return lo=='Dokunmak yeter' and one=='Daha hafif' and am==2.0, f"ateş: en hafif '{lo}', +1 → '{one}'; nişan hızı en fazla {am}×"
+    return lo=='Daha hafif' and one=='Ölçülen (kalibre)' and am==2.0, f"basış: en hafif '{lo}', +1 → '{one}'; nişan hızı en fazla {am}×"
 def t_aim_speed(page,T,navs):
     page.click('#create'); wait(page,250)
     T.down(2,450,150,r=24); wait(page,50); y0=st(page)['myYaw']; T.move(2,510); wait(page,60); y1=st(page)['myYaw']; T.up(2); wait(page,80)
@@ -190,16 +192,22 @@ def t_lighter(page,T,navs):
     # 'Daha hafif' (bir basamak aşağı): kenarda normal basış artık ateş eder
     f=fire_at(page,T,0.9,False); return f, f"'Daha hafif' ayarında sağ kenarda normal basış ateş etti={f}"
 def t_touch_fire(page,T,navs):
-    menu_do(page,T,'#mSettings'); wait(page,100); tap_el(page,T,'#fireMinus')
+    menu_do(page,T,'#mSettings'); wait(page,100); tap_el(page,T,'#modePlus'); tap_el(page,T,'#modePlus')
     tap_el(page,T,'#setClose')
     T.down(2,520,160,r=20); wait(page,150); a=st(page)['fireTouch']; T.up(2); wait(page,80)
     menu_do(page,T,'#mSettings'); tap_el(page,T,'#setDefault'); d=st(page)['cfg']; tap_el(page,T,'#setClose')
-    return a and d['adj']==0 and d['aim']==1 and d['map'] is None, f"'Dokunmak yeter': hareketsiz hafif dokunuş ateş eder={a}; Varsayılan → {d}"
+    return a and d['adj']==0 and d['aim']==1 and d['map'] is None and d['mode']=='press', f"'Dokunmak yeter': hareketsiz hafif dokunuş ateş eder={a}; Varsayılan → {d}"
+def t_modes_ui(page,T,navs):
+    to_lobby(page,T); page.click('#settingsBtn'); wait(page,150)
+    vis=lambda: page.locator('#calStart').is_visible()
+    m0=st(page)['cfg']['mode']; v0=vis(); tap_el(page,T,'#modePlus'); m1=st(page)['cfg']['mode']; v1=vis(); d1=page.evaluate("document.getElementById('modeDesc').textContent")
+    tap_el(page,T,'#modePlus'); m2=st(page)['cfg']['mode']; tap_el(page,T,'#modePlus'); m3=st(page)['cfg']['mode']; tap_el(page,T,'#setClose')
+    return (m0,m1,m2,m3)==('press','auto','touch','press') and v0 and not v1, f"mod döngüsü {m0}→{m1}→{m2}→{m3}; kalibrasyon yalnız Sert basışta görünür ({v0}/{v1}); açıklama: '{d1[:50]}…'"
 ALL=[('Ana menüde sürüm',t_version),('Oda kur',t_create),('☰ iOS kenar bölgelerinden uzak',t_edge_zones),('☰ menü açılır/kapanır',t_menu_open),('Menüden REC',t_rec_tap),('Joystick basılıyken ☰',t_menu_with_joy),('Nişan parmağı basılıyken ☰',t_menu_with_fire),('Menü açıkken oyuna dokunuş geçmez',t_menu_blocks_game),
  ('☰ dışına yakın dokunma',t_near_miss),('☰ tuşunun her noktası',t_all_btn_hits),('Joystick',t_joystick),('Nişan orantılı, sınırsız, durunca durur',t_aim_prop),
  ('Ateş: hafif / sert / gevşet',t_fire_cycle),('Ateş: hareketsiz sert basış',t_hold_still),('Ateş: ilk dokunuş belirlememeli',t_first_hard),
  ('Ateş: yürümeden ve yürürken',t_fire_walk),('Bilgi kesintisinde takılmama',t_stall),('Sağda ikinci parmakla bakış',t_second_look),
  ('Pointer iptali sonrası',t_ptr_cancel),('Kayıp pointerup sonrası',t_lost_up),('Kayıt açıkken joystick',t_rec_joy),('Kayıt açıkken ateş',t_rec_fire),
- ('Kaydı kopyala',t_copy),('Kaydı sil',t_clear),('Menüden ana menüye dönüş',t_exit),('Tam ekran kalibrasyon akışı',t_calib),('Kalibrasyon: her konumda doğru ateş',t_calib_game),('Kalibrasyon kalıcı',t_cfg_persist),('Kalibrasyonda Vazgeç',t_calib_cancel),('Eksik bölgeyle kalibrasyon',t_calib_partial),('Ayırt edilemeyen basış',t_calib_fail),('Ayar düğmeleri',t_steppers),('Nişan hızı oyunda',t_aim_speed),('Daha hafif ayarı',t_lighter),('Dokunmak yeter + Varsayılan',t_touch_fire),('Menüden sayfayı yenile',t_reload)]
+ ('Kaydı kopyala',t_copy),('Kaydı sil',t_clear),('Menüden ana menüye dönüş',t_exit),('Tam ekran kalibrasyon akışı',t_calib),('Kalibrasyon: her konumda doğru ateş',t_calib_game),('Kalibrasyon kalıcı',t_cfg_persist),('Kalibrasyonda Vazgeç',t_calib_cancel),('Eksik bölgeyle kalibrasyon',t_calib_partial),('Ayırt edilemeyen basış',t_calib_fail),('Ayar düğmeleri',t_steppers),('Nişan hızı oyunda',t_aim_speed),('Daha hafif ayarı',t_lighter),('Dokunmak yeter + Varsayılan',t_touch_fire),('Ateş modu seçimi',t_modes_ui),('Menüden sayfayı yenile',t_reload)]
 if __name__=='__main__':
     r=run(ALL); print(f"\nSONUÇ: {sum(1 for x in r if x[1])}/{len(r)} geçti")
